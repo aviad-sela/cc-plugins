@@ -31,8 +31,19 @@ a{color:var(--deep)}
 .hero code{background:rgba(255,255,255,.45);border-color:rgba(0,0,0,.15);color:#04140b}
 .mist{background:var(--mist)}
 .scroll{overflow-x:auto}
-nav.scroll{display:flex;gap:6px 18px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);white-space:nowrap;font-size:15px}
-nav a{flex:none;text-decoration:none;padding:8px 0}
+/* Section links: a sticky row at the top on narrow screens, a fixed side panel from 1100px. */
+nav#toc{position:sticky;top:0;z-index:5;display:flex;gap:6px 18px;overflow-x:auto;padding:2px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap;font-size:15px}
+html{scroll-padding-top:56px}
+nav#toc b{display:none}
+nav#toc a{flex:none;text-decoration:none;padding:10px 0;color:var(--muted)}
+nav#toc a.on{color:var(--deep);font-weight:600}
+@media(min-width:1100px){
+body{padding-left:230px}
+nav#toc{position:fixed;left:0;top:0;bottom:0;width:230px;flex-direction:column;gap:0;padding:24px 18px;overflow-y:auto;white-space:normal;border-bottom:0;border-right:1px solid var(--line);background:var(--mist)}
+nav#toc b{display:block;font:700 16px "Space Grotesk",Inter,sans-serif;margin:0 0 10px 13px;color:var(--ink)}
+nav#toc a{padding:8px 0 8px 10px;border-left:3px solid transparent}
+nav#toc a.on{border-left-color:var(--green)}
+}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px}
 figure{margin:0}
 figcaption{color:var(--muted);font-size:14px;margin-top:8px;max-width:80ch}
@@ -94,7 +105,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </head>
 <body>
 
-<header class="band hero">
+<header class="band hero" id="top">
 <div class="wrap grid2" style="align-items:center">
 <div>
 <h1>Session-aware river board</h1>
@@ -132,8 +143,8 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </div>
 </header>
 
-<nav class="scroll" aria-label="Sections">
-<a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D7</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
+<nav id="toc" aria-label="Sections"><b>Sections</b>
+<a href="#top">Overview</a><a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D7</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
 </nav>
 
 <section class="band" id="today">
@@ -537,5 +548,12 @@ and take W9 Session-aware board (design).</pre>
 </div>
 </section>
 
+<script>{
+const links=[...document.querySelectorAll('#toc a')];
+const sections=links.map(a=>document.querySelector(a.getAttribute('href'))).filter(Boolean);
+const mark=id=>links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+id));
+const seen=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting)mark(e.target.id)},{rootMargin:'-20% 0px -70% 0px'});
+sections.forEach(s=>seen.observe(s));
+}</script>
 </body>
 </html>
