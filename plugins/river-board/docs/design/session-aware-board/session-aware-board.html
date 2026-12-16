@@ -110,7 +110,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <div>
 <h1>Session-aware river board</h1>
 <p>Today a card belongs to a session <b>name</b>, and a name belongs to whichever conversation started its waiter last. Nothing on the page shows which conversation that is. The proposal ties each name to one recorded conversation, shows it on every card, and adds move, fork and topic cards.</p>
-<p><b>Your decisions:</b> D1 to D7 below, each with a recommendation. D7 is new and covers your case: conversations that never named themselves all act as <code>indigo-platform</code>.</p>
+<p><b>Your decisions:</b> D1 to D7 below, each with a recommendation. D7 covers your case: conversations that never named themselves all act as <code>indigo-platform</code>. D8, a busy session and new replies, is ruled: C.</p>
 <p style="font-size:14px">Design draft, 2026-12-16. Nothing here is built. Facts checked against river-board 0.24.3 and this board's own files.</p>
 </div>
 <figure>
@@ -144,7 +144,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </header>
 
 <nav id="toc" aria-label="Sections"><b>Sections</b>
-<a href="#top">Overview</a><a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D7</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
+<a href="#top">Overview</a><a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D8</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
 </nav>
 
 <section class="band" id="today">
@@ -386,7 +386,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <tr><td>You fork a conversation</td><td>New id; the name stays with whoever starts its waiter.</td><td>The fork command carries the new name, and the card moves when the fork's waiter connects.</td><td>D4</td></tr>
 <tr><td>A card is about another repo (W9 is cc-plugins, run from indigo-platform)</td><td>It reads the wrong folder's memory.</td><td>The chip shows the folder; fork or start in the right folder and <code>join</code>.</td><td>D6</td></tr>
 <tr><td>A card's owner name is held by no conversation any more</td><td>Replies wait for ever, and <code>check</code> doesn't flag it.</td><td>The sessions panel flags it, and the card offers a move.</td><td>D1, D3</td></tr>
-<tr><td>The owning conversation is busy with a long turn on another card</td><td>Replies on its other cards wait unheard. The waiter wakes a conversation only between turns. Two notes on W8 waited about 5 minutes while this page was written (14:11 to 14:17 UTC).</td><td>The chip shows "busy on W9 since 14:11 UTC". Long work is forked into its own session.</td><td>D1, D4</td></tr>
+<tr><td>The owning conversation is busy with a long turn on another card</td><td>Replies on its other cards wait unheard. The waiter wakes a conversation only between turns. Two notes on W8 waited about 5 minutes while this page was written (14:11 to 14:17 UTC).</td><td>The page marks the reply "queued" and the chip shows the session busy. The session listens during its turn and hands long work to an agent, so it stays free to answer.</td><td>D8</td></tr>
 <tr><td>A card has a side topic (the pin fix inside W8)</td><td>It lives in the transcript, or becomes another card by hand.</td><td>A topic card under its parent, which can be raised to a card.</td><td>D5</td></tr>
 </tbody></table></div>
 </div>
@@ -428,6 +428,13 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <div class="opt"><b>A</b><span><span class="rec">Recommended.</span> If the home name is free, it becomes the home session, as today. If another conversation holds it, the skill asks you at once for a name and offers the conversation's display name. No silent home claim, and no 15 s wait ending in code 3.</span></div>
 <div class="opt"><b>B</b><span>Every conversation must give a name, the first one included.</span></div>
 <div class="opt"><b>C</b><span>Name it automatically from its display name or a short id, without asking.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D8. A busy session and new replies <span class="warn">ruled: C</span></h3>
+<p class="note" style="margin:0 0 6px">Today a session has no waiter while it works on a turn. Replies on its cards are stored at once, but reach it together when the turn ends, with no sign on the page.</p>
+<div class="opt"><b>A</b><span>Show the queue: the page marks a waiting reply "queued: river-board-mgmt is busy on W9 since 15:00 UTC", and the chip says busy. Delivery still comes at the turn's end.</span></div>
+<div class="opt"><b>B</b><span>A, and listen during the turn: the skill restarts the waiter right after reading a reply, before it starts the work, so a new reply can reach the conversation mid-turn. This depends on Claude Code delivering a background notice mid-turn, which is not verified, so the first build step tests it.</span></div>
+<div class="opt"><b>C</b><span><span class="rec">Selected.</span> B, and hand long work to a sub-agent: the session keeps its own turns short and gives work longer than a few minutes to an agent it starts, so it stays free to answer. The card shows the agent's work as running, and the session reports when the agent is done. The cost is agents and their tokens.</span></div>
+<div class="opt"><b>D</b><span>Keep it as it is.</span></div></div>
 </div>
 </div>
 </div>
@@ -530,8 +537,8 @@ and take W9 Session-aware board (design).</pre>
 <div>
 <h2>Build and test</h2>
 <ol class="pass">
-<li>Talk to Roy with this page before building. PR #1 (pin rendering and inline code) is open, and the Slack message mentions this design.</li>
-<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topics). Each updates <code>SKILL.md</code> with its behaviour.</li>
+<li>Talk to Roy with this page before building. PR #1 (pin rendering and inline code) is merged, and the Slack message mentions this design.</li>
+<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topics), D8 (queue, listening during a turn, hand-off to agents; it starts with the mid-turn delivery test). Each updates <code>SKILL.md</code> with its behaviour.</li>
 <li>Each comes with server and page tests in <code>tests/test_board.py</code>, and a run on a throwaway board in a scratch folder with two real conversations (<code>claude -n rb-test-a</code>, <code>-n rb-test-b</code>).</li>
 <li>Work in the worktree <code>~/workspace/git/public/cc-plugins-worktrees/session-aware-board</code>, never in the clone the live board runs from.</li>
 </ol>

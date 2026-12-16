@@ -112,6 +112,22 @@ after 15 s, and any card it wrote meanwhile with no owner became the home sessio
 - B. Every conversation must give a name, the first one included.
 - C. Name it automatically from its display name or a short id, without asking.
 
+### D8. A busy session and new replies (ruled: C, 2026-12-16)
+
+Today a session has no waiter while it works on a turn: the waiter ended when it woke the conversation and starts
+again at the turn's end. Replies on its cards are stored at once but reach it together when the turn ends, with no
+sign on the page.
+
+- A. Show the queue: the page marks a waiting reply "queued: <session> is busy on <card> since <time>", and the
+  session chip says busy. Delivery stays at the turn's end.
+- B. A, and listen during the turn: the skill starts the waiter again right after reading a reply, before the work,
+  so a new reply can reach the conversation mid-turn. Depends on Claude Code delivering a background notice
+  mid-turn; not verified, so the first build step tests it.
+- **C. Selected: B, and hand long work to a sub-agent.** The session keeps its own turns short and gives work longer
+  than a few minutes to an agent it starts, so it stays free to answer. The card shows the agent's work as running,
+  and the session reports when the agent is done. Cost: agents and their tokens.
+- D. Keep it as it is.
+
 ## Worked example
 
 The case above, under D1–D5 A:
@@ -127,7 +143,8 @@ The case above, under D1–D5 A:
 ## Build and test
 
 - Work in a separate worktree of the clone; the live board runs from the clone's checked-out branch.
-- Each decision lands as its own pull request: D1+D2 (data and chip), D3 (move), D4 (fork command), D5 (topics).
+- Each decision lands as its own pull request: D1+D2+D7 (data, chip, naming), D3 (move), D4+D6 (fork command, folder),
+  D5 (topics), D8 (queue, listening during a turn, hand-off to agents; starts with the mid-turn delivery test).
 - Each comes with server and page tests in `tests/test_board.py`, run under node as the page tests are, and a check
   on a throwaway board in a scratch folder with two Claude conversations.
 - The skill (`SKILL.md`) changes in the same pull request as the behaviour it describes.
