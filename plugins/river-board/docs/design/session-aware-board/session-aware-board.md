@@ -128,6 +128,25 @@ sign on the page.
   and the session reports when the agent is done. Cost: agents and their tokens.
 - D. Keep it as it is.
 
+### D9. A conversation without the plugin's hook (ruled: detect it, 2026-12-16)
+
+The plugin's Stop hook sends each turn's terminal text to the board (`POST /api/turn`); the page shows it under "Full
+text". Claude Code registers a plugin's hooks when it starts a conversation's process, so a conversation started
+before the hook shipped (0.23.0) has none until it is restarted, even after `/board` loads the new skill. The hook is
+silent by design, so nothing shows the gap. Seen on 2026-12-16: the `testing` conversation (a8c6056c, started under
+0.9.0) wrote 47 talk lines and had 0 turns kept; `/hooks` there listed nothing until a restart.
+
+Selected: the server detects it and the board says so.
+
+- The server notes, per Claude id, when a waiter connects and when a `POST /api/turn` arrives (kept or not).
+- When a waiter connects for a conversation that wrote stamped talk lines before its previous waiter connected, and
+  no turn has arrived from it since that previous connect, the session gets `noHook: true`. The check runs one turn
+  late on purpose: the waiter starts inside a turn, before that turn's Stop hook runs. A turn arriving clears it.
+- The page shows on the session's chip and tab: "no river-board hook: restart this conversation
+  (`claude --resume <id>`)". The waiter prints the same line when it starts, so the conversation tells the person,
+  and `board.py check` lists it.
+- The board cannot load the hook itself; only a restart does.
+
 ## Worked example
 
 The case above, under D1–D5 A:
@@ -144,7 +163,8 @@ The case above, under D1–D5 A:
 
 - Work in a separate worktree of the clone; the live board runs from the clone's checked-out branch.
 - Each decision lands as its own pull request: D1+D2+D7 (data, chip, naming), D3 (move), D4+D6 (fork command, folder),
-  D5 (topics), D8 (queue, listening during a turn, hand-off to agents; starts with the mid-turn delivery test).
+  D5 (topics), D8 (queue, listening during a turn, hand-off to agents; starts with the mid-turn delivery test),
+  D9 (missing-hook detection).
 - Each comes with server and page tests in `tests/test_board.py`, run under node as the page tests are, and a check
   on a throwaway board in a scratch folder with two Claude conversations.
 - The skill (`SKILL.md`) changes in the same pull request as the behaviour it describes.

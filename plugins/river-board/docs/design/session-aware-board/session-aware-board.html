@@ -110,7 +110,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <div>
 <h1>Session-aware river board</h1>
 <p>Today a card belongs to a session <b>name</b>, and a name belongs to whichever conversation started its waiter last. Nothing on the page shows which conversation that is. The proposal ties each name to one recorded conversation, shows it on every card, and adds move, fork and topic cards.</p>
-<p><b>Your decisions:</b> D1 to D7 below, each with a recommendation. D7 covers your case: conversations that never named themselves all act as <code>indigo-platform</code>. D8, a busy session and new replies, is ruled: C.</p>
+<p><b>Your decisions:</b> D1 to D7 below, each with a recommendation. D7 covers your case: conversations that never named themselves all act as <code>indigo-platform</code>. D8, a busy session and new replies, is ruled: C. D9, a conversation with no river-board hook, is ruled: detect it.</p>
 <p style="font-size:14px">Design draft, 2026-12-16. Nothing here is built. Facts checked against river-board 0.24.3 and this board's own files.</p>
 </div>
 <figure>
@@ -144,7 +144,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </header>
 
 <nav id="toc" aria-label="Sections"><b>Sections</b>
-<a href="#top">Overview</a><a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D8</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
+<a href="#top">Overview</a><a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D9</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
 </nav>
 
 <section class="band" id="today">
@@ -387,6 +387,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <tr><td>A card is about another repo (W9 is cc-plugins, run from indigo-platform)</td><td>It reads the wrong folder's memory.</td><td>The chip shows the folder; fork or start in the right folder and <code>join</code>.</td><td>D6</td></tr>
 <tr><td>A card's owner name is held by no conversation any more</td><td>Replies wait for ever, and <code>check</code> doesn't flag it.</td><td>The sessions panel flags it, and the card offers a move.</td><td>D1, D3</td></tr>
 <tr><td>The owning conversation is busy with a long turn on another card</td><td>Replies on its other cards wait unheard. The waiter wakes a conversation only between turns. Two notes on W8 waited about 5 minutes while this page was written (14:11 to 14:17 UTC).</td><td>The page marks the reply "queued" and the chip shows the session busy. The session listens during its turn and hands long work to an agent, so it stays free to answer.</td><td>D8</td></tr>
+<tr><td>A conversation started before the plugin had its hook (0.23.0)</td><td>Its turns never reach the board, so "Full text" stays empty on its cards, and nothing says why. Claude Code registers a plugin's hooks when it starts a conversation's process; <code>/board</code> loads the new skill but not the hook. The <code>testing</code> conversation wrote 47 talk lines with 0 turns kept; <code>/hooks</code> there was empty until a restart (16 Dec).</td><td>The server notices lines but no turn from that conversation, and the chip, the waiter and <code>check</code> say "no river-board hook: restart this conversation" with its <code>claude --resume</code> command.</td><td>D9</td></tr>
 <tr><td>A card has a side topic (the pin fix inside W8)</td><td>It lives in the transcript, or becomes another card by hand.</td><td>A topic card under its parent, which can be raised to a card.</td><td>D5</td></tr>
 </tbody></table></div>
 </div>
@@ -435,6 +436,10 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <div class="opt"><b>B</b><span>A, and listen during the turn: the skill restarts the waiter right after reading a reply, before it starts the work, so a new reply can reach the conversation mid-turn. This depends on Claude Code delivering a background notice mid-turn, which is not verified, so the first build step tests it.</span></div>
 <div class="opt"><b>C</b><span><span class="rec">Selected.</span> B, and hand long work to a sub-agent: the session keeps its own turns short and gives work longer than a few minutes to an agent it starts, so it stays free to answer. The card shows the agent's work as running, and the session reports when the agent is done. The cost is agents and their tokens.</span></div>
 <div class="opt"><b>D</b><span>Keep it as it is.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D9. A conversation without the plugin's hook <span class="warn">ruled: detect it</span></h3>
+<p class="note" style="margin:0 0 6px">The Stop hook sends each turn's terminal text to the board for "Full text". Claude Code registers a plugin's hooks when it starts a conversation's process, so a conversation started before the hook shipped has none until a restart, and the hook is silent by design.</p>
+<div class="opt"><b>&#10003;</b><span><span class="rec">Selected.</span> The server notes per conversation when its waiter connects and when a turn arrives. A conversation that wrote talk lines before its previous waiter connected, with no turn since, is marked <code>noHook</code>; the check runs one turn late on purpose, since the waiter starts before its turn's Stop hook runs. The chip, the waiter's first line and <code>check</code> then say "no river-board hook: restart this conversation (<code>claude --resume &lt;id&gt;</code>)". A turn arriving clears it. The board can't load the hook itself.</span></div></div>
 </div>
 </div>
 </div>
@@ -525,6 +530,7 @@ and take W9 Session-aware board (design).</pre>
 <tr><td><code>title</code></td><td><code>sessions/&lt;name&gt;</code></td><td>you, on the page; or the <code>-n</code> name if Claude Code exposes it (not verified)</td><td>any time</td><td>chip, Sessions tab</td><td>D1</td></tr>
 <tr><td><code>firstSeen</code>, <code>lastSeen</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>connect and disconnect</td><td>"away 2 h", the stale-name flag</td><td>D1</td></tr>
 <tr><td><code>held</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>a different id takes the name</td><td>"was d159aa24 until 13:47 UTC"</td><td>D1, D2</td></tr>
+<tr><td><code>noHook</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>a waiter connects after a turn with lines and no turn sent; cleared when a turn arrives</td><td>chip, waiter, <code>check</code></td><td>D9</td></tr>
 <tr><td><code>parent</code></td><td><code>streams/&lt;id&gt;</code></td><td>page or session</td><td>a topic is opened or raised</td><td>page (nesting), <code>check</code></td><td>D5</td></tr>
 <tr><td><code>kind: "moved"</code></td><td><code>talk</code></td><td>page or session</td><td>a card changes owner</td><td>Chat tab, the new owner's catch-up</td><td>D3</td></tr>
 </tbody></table></div>
@@ -538,7 +544,7 @@ and take W9 Session-aware board (design).</pre>
 <h2>Build and test</h2>
 <ol class="pass">
 <li>Talk to Roy with this page before building. PR #1 (pin rendering and inline code) is merged, and the Slack message mentions this design.</li>
-<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topics), D8 (queue, listening during a turn, hand-off to agents; it starts with the mid-turn delivery test). Each updates <code>SKILL.md</code> with its behaviour.</li>
+<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topics), D8 (queue, listening during a turn, hand-off to agents; it starts with the mid-turn delivery test), D9 (missing-hook detection). Each updates <code>SKILL.md</code> with its behaviour.</li>
 <li>Each comes with server and page tests in <code>tests/test_board.py</code>, and a run on a throwaway board in a scratch folder with two real conversations (<code>claude -n rb-test-a</code>, <code>-n rb-test-b</code>).</li>
 <li>Work in the worktree <code>~/workspace/git/public/cc-plugins-worktrees/session-aware-board</code>, never in the clone the live board runs from.</li>
 </ol>
