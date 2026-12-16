@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session-aware river board</title>
+<meta name="claude:search" content="A design explainer for a local project board that Claude Code conversations write to. It shows how the board's parts talk today, how a conversation becomes a session, the edge cases, and a proposal with screen mockups of session chips, a move and fork menu, a sessions panel and topic cards. Reads like an architecture review with wireframes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#07130d);--ink:light-dark(#0b0b10,#e6f2ea);--muted:light-dark(#4a5560,#9fb6a8);
+--mist:light-dark(#eafaf2,#0d2318);--line:light-dark(#cfdcd4,#21402f);--green:#00a862;--deep:light-dark(#006b3f,#4fd497);
+--warn:light-dark(#8a4b00,#f0b860);--warnsoft:light-dark(#fbeccd,#33260c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.1;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05}
+h2{font-size:clamp(24px,3vw,32px);margin-top:.2em}
+h3{font-size:19px;margin-top:1.4em}
+p,li{max-width:70ch}
+code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:.88em;overflow-wrap:anywhere;background:var(--mist);border:1px solid var(--line);border-radius:3px;padding:0 3px}
+pre{overflow-x:auto;font:13.5px/1.5 "IBM Plex Mono",ui-monospace,monospace;background:var(--mist);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:0}
+pre code{background:none;border:0;padding:0}
+a{color:var(--deep)}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--green);color:#04140b}
+.hero p{font-size:18px;max-width:62ch}
+.hero code{background:rgba(255,255,255,.45);border-color:rgba(0,0,0,.15);color:#04140b}
+.mist{background:var(--mist)}
+.scroll{overflow-x:auto}
+nav.scroll{display:flex;gap:6px 18px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);white-space:nowrap;font-size:15px}
+nav a{flex:none;text-decoration:none;padding:8px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px}
+figure{margin:0}
+figcaption{color:var(--muted);font-size:14px;margin-top:8px;max-width:80ch}
+svg.dia{width:100%;height:auto;display:block;color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid var(--line)}
+th{font-weight:600}
+td code{white-space:normal}
+.tbl{overflow-x:auto;margin:12px 0}
+.pass{counter-reset:s;list-style:none;padding:0;margin:12px 0}
+.pass li{counter-increment:s;position:relative;padding:8px 0 8px 40px;border-bottom:1px solid var(--line)}
+.pass li::before{content:counter(s);position:absolute;left:0;top:8px;width:26px;height:26px;border-radius:50%;background:var(--green);color:#04140b;font:600 14px/26px Inter,sans-serif;text-align:center}
+.dec{border-top:2px solid var(--ink);padding-top:14px;margin-top:28px}
+.opt{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:4px 10px;margin:6px 0}
+.opt b{font-family:"Space Grotesk",sans-serif}
+.rec{color:var(--deep);font-weight:600}
+.note{color:var(--muted);font-size:14px}
+.warn{background:var(--warnsoft);color:var(--warn);border-radius:4px;padding:1px 6px;font-weight:600}
+/* Mockups in the board's own Slate look */
+.mock{--mbg:light-dark(#f3f4f7,#12141a);--msurf:light-dark(#e5e8ee,#1b1e27);--mline:light-dark(#aab0bd,#363c4a);--mfg:light-dark(#171a22,#e8eaf0);--mmut:light-dark(#485062,#9aa1b2);--macc:light-dark(#3836c4,#a3a1ff);--maccs:light-dark(#e3e2fa,#26264d);--mwarn:light-dark(#844d00,#f0b860);--mwarns:light-dark(#f8e7c6,#3a2c10);--mok:light-dark(#176a41,#6fd3a0);--moks:light-dark(#d9eee1,#173326);
+background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radius:8px;padding:14px;font:14px/1.45 Inter,system-ui,sans-serif}
+.mock .m{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:12.5px}
+.mrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{display:inline-flex;gap:6px;align-items:center;border-radius:10px;padding:2px 9px;font:12.5px "IBM Plex Mono",ui-monospace,monospace;background:var(--msurf);color:var(--mmut);border:1px solid transparent;white-space:nowrap}
+.chip.ok{background:var(--moks);color:var(--mok)}
+.chip.need{background:var(--mwarns);color:var(--mwarn)}
+.chip.acc{background:var(--maccs);color:var(--macc)}
+.chip.sel{border-color:var(--macc)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block}
+.mtitle{font:700 18px "Space Grotesk",Inter,sans-serif}
+.card{border:1px solid var(--mline);border-radius:6px;background:var(--mbg);margin-top:10px}
+.card.need{border-color:var(--mwarn)}
+.chead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 12px}
+.pill{font:600 12px Inter,sans-serif;border-radius:10px;padding:2px 8px;background:var(--mwarns);color:var(--mwarn)}
+.pill.run{background:var(--maccs);color:var(--macc)}
+.ctitle{font-weight:600}
+.csum{grid-column:2/-1;color:var(--mmut);font-size:13px}
+.menu{border:1px solid var(--mline);background:var(--mbg);border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.18);padding:6px 0;max-width:360px;margin:4px 12px 12px auto}
+.menu div{padding:7px 12px}
+.menu .h{color:var(--mmut);font-size:12px;padding-bottom:2px}
+.menu .on{background:var(--msurf)}
+.menu hr{border:0;border-top:1px solid var(--mline);margin:4px 0}
+.topic{border-top:1px dashed var(--mline);padding:8px 12px 8px 28px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.btn{font:13px Inter,sans-serif;border:1px solid var(--mline);border-radius:4px;padding:3px 9px;background:var(--mbg);color:var(--mfg)}
+.btn.pri{background:var(--macc);border-color:var(--macc);color:var(--mbg)}
+.dlg{border:1px solid var(--mline);border-radius:8px;background:var(--mbg);padding:14px;max-width:640px}
+.dlg pre{background:var(--msurf);border-color:var(--mline);color:var(--mfg);font-size:12.5px}
+.mtab{display:flex;gap:0;border-bottom:1px solid var(--mline);margin:-2px 0 10px}
+.mtab span{padding:6px 12px;font-size:13px;color:var(--mmut)}
+.mtab span.on{color:var(--mfg);border-bottom:2px solid var(--macc)}
+.mock table{font-size:13px}
+.mock th,.mock td{border-color:var(--mline)}
+.term{background:#0d1117;color:#d6dde6;border-radius:8px;padding:14px;font:13px/1.55 "IBM Plex Mono",ui-monospace,monospace;overflow-x:auto}
+.term .u{color:#7ee2a8}.term .c{color:#d6dde6}.term .q{color:#f0b860}
+.mockgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:24px;align-items:start}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap grid2" style="align-items:center">
+<div>
+<h1>Session-aware river board</h1>
+<p>Today a card belongs to a session <b>name</b>, and a name belongs to whichever conversation started its waiter last. Nothing on the page shows which conversation that is. The proposal ties each name to one recorded conversation, shows it on every card, and adds move, fork and topic cards.</p>
+<p><b>Your decisions:</b> D1 to D7 below, each with a recommendation. D7 is new and covers your case: conversations that never named themselves all act as <code>indigo-platform</code>.</p>
+<p style="font-size:14px">Design draft, 2026-12-16. Nothing here is built. Facts checked against river-board 0.24.3 and this board's own files.</p>
+</div>
+<figure>
+<svg class="dia" viewBox="0 0 520 300" role="img" aria-label="At 13:40 UTC two names led to one conversation and the conversation opened for them held none; after the move each name leads to its own conversation">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="IBM Plex Mono,monospace" font-size="12.5" fill="#04140b" stroke="#04140b">
+<text x="0" y="18" stroke="none" font-family="Space Grotesk,sans-serif" font-weight="700" font-size="15">Names → conversations, 13:40 UTC today</text>
+<g fill="none" stroke-width="1.5">
+<rect x="0" y="40" width="170" height="40" rx="6"/><rect x="0" y="100" width="170" height="40" rx="6"/><rect x="0" y="160" width="170" height="40" rx="6"/>
+<rect x="300" y="40" width="220" height="40" rx="6"/><rect x="300" y="100" width="220" height="40" rx="6" stroke-width="3"/><rect x="300" y="160" width="220" height="40" rx="6" stroke-dasharray="5 4"/>
+</g>
+<g stroke="none">
+<text x="12" y="65">indigo-platform</text><text x="12" y="125">genai-ingest</text><text x="12" y="185">river-board-mgmt</text>
+<text x="312" y="58">916275f6</text><text x="312" y="73" font-size="11">Indigo-core PR 28</text>
+<text x="312" y="118">d159aa24</text><text x="312" y="133" font-size="11">Instrumentation framework</text>
+<text x="312" y="178">46404af5</text><text x="312" y="193" font-size="11">River-board mgmt (no name)</text>
+</g>
+<g fill="none" stroke-width="1.6" style="color:#04140b">
+<line x1="170" y1="60" x2="298" y2="60" marker-end="url(#ah)"/>
+<line x1="170" y1="120" x2="298" y2="120" marker-end="url(#ah)"/>
+<line x1="170" y1="180" x2="298" y2="126" marker-end="url(#ah)"/>
+</g>
+<text x="0" y="236" stroke="none" font-family="Inter,sans-serif" font-size="13.5">Two names led to one conversation (thick box), and the</text>
+<text x="0" y="254" stroke="none" font-family="Inter,sans-serif" font-size="13.5">conversation opened for W8 and W9 held none (dashed).</text>
+<text x="0" y="272" stroke="none" font-family="Inter,sans-serif" font-size="13.5">At 13:47 UTC the name moved to 46404af5 by a pasted message.</text>
+<text x="0" y="290" stroke="none" font-family="Inter,sans-serif" font-size="13.5">The page showed none of this.</text>
+</g>
+</svg>
+</figure>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D7</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
+</nav>
+
+<section class="band" id="today">
+<div class="wrap">
+<h2>How it works today: one server per project, many conversations</h2>
+<p>The board is a page plus a small server on this machine. Every Claude conversation reaches it through one script, <code>board.py</code>. The server is the only writer of the data files, so a page write and a session write never overwrite each other.</p>
+<figure class="scroll">
+<svg class="dia" viewBox="0 0 980 560" role="img" aria-label="Conversations run board.py, which talks HTTP to one local server per project; the server alone writes the data files and streams events to the page and to each waiter; the Stop hook reads a conversation's transcript and posts the turn text" style="min-width:720px">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="Inter,sans-serif" font-size="13" fill="currentColor">
+<text x="20" y="24" font-weight="600">Claude Code conversations</text>
+<text x="20" y="40" font-size="12" opacity=".7">VS Code tabs or terminals, all started in</text>
+<text x="20" y="54" font-size="12" opacity=".7">~/workspace/git/ops/indigo-platform</text>
+<g fill="none" stroke="currentColor" stroke-width="1.4">
+<rect x="20" y="70" width="230" height="62" rx="8"/><rect x="20" y="146" width="230" height="62" rx="8"/><rect x="20" y="222" width="230" height="62" rx="8"/>
+<rect x="320" y="120" width="190" height="110" rx="8"/>
+<rect x="320" y="300" width="190" height="70" rx="8"/>
+<rect x="580" y="100" width="200" height="150" rx="8" stroke="#00a862" stroke-width="2.5"/>
+<rect x="830" y="60" width="140" height="90" rx="8"/>
+<rect x="830" y="200" width="140" height="150" rx="8"/>
+<rect x="20" y="450" width="490" height="90" rx="8" stroke-dasharray="6 4"/>
+<rect x="580" y="300" width="200" height="70" rx="8"/>
+</g>
+<g font-family="IBM Plex Mono,monospace" font-size="12">
+<text x="32" y="94">916275f6 Indigo-core PR 28</text><text x="32" y="114" opacity=".75">name: indigo-platform (home)</text>
+<text x="32" y="170">d159aa24 Instrumentation</text><text x="32" y="190" opacity=".75">name: genai-ingest</text>
+<text x="32" y="246">46404af5 River-board mgmt</text><text x="32" y="266" opacity=".75">name: river-board-mgmt</text>
+<text x="332" y="144" font-weight="600" font-size="13">board.py</text>
+<text x="332" y="166">wait --session &lt;name&gt;</text><text x="332" y="184">batch / update / get</text><text x="332" y="202">status / check</text><text x="332" y="220" opacity=".75">stamps sid on its lines</text>
+<text x="332" y="324" font-weight="600" font-size="13">Stop hook</text><text x="332" y="344">board_hooks.py stop</text><text x="332" y="360" opacity=".75">at every turn's end</text>
+<text x="592" y="124" font-weight="600" font-size="13">board_server.py</text>
+<text x="592" y="146">127.0.0.1:56452</text><text x="592" y="164">one per project</text><text x="592" y="182">keeps waiters by name</text><text x="592" y="200">refuses a 2nd waiter</text><text x="592" y="218">  of one name (409)</text><text x="592" y="236" opacity=".75">ends after 30 min idle</text>
+<text x="842" y="84" font-weight="600" font-size="13">board.html</text><text x="842" y="104">your browser</text><text x="842" y="122">or installed app</text><text x="842" y="140" opacity=".75">chips, tabs, forms</text>
+<text x="842" y="224" font-weight="600" font-size="13">.claude/board/</text><text x="842" y="246">data/&lt;coll&gt;/*.json</text><text x="842" y="264">claude_ids.json</text><text x="842" y="282">server.json</text><text x="842" y="300">attachments/</text><text x="842" y="318">meters/</text><text x="842" y="336" opacity=".75">in the project</text>
+<text x="592" y="324" font-weight="600" font-size="13">.claude/board.json</text><text x="592" y="344">mode, title, home session</text><text x="592" y="360" opacity=".75">the pointer</text>
+<text x="32" y="474" font-weight="600" font-size="13">~/.claude/projects/-Users-sela-…-indigo-platform/  (Claude Code's own)</text>
+<text x="32" y="496">&lt;conversation id&gt;.jsonl   one transcript per conversation</text>
+<text x="32" y="516">memory/MEMORY.md + files  shared by every conversation started in the folder</text>
+<text x="32" y="534" opacity=".75">the board never reads memory/</text>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="1.4">
+<path d="M250 101 L318 150" marker-end="url(#a2)"/><path d="M250 177 L318 177" marker-end="url(#a2)"/><path d="M250 253 L318 205" marker-end="url(#a2)"/>
+<path d="M510 160 L578 160" marker-end="url(#a2)"/>
+<path d="M578 200 L512 200" marker-end="url(#a2)"/>
+<path d="M780 120 L828 105" marker-end="url(#a2)"/>
+<path d="M828 135 L782 150" marker-end="url(#a2)"/>
+<path d="M780 230 L828 260" marker-end="url(#a2)"/>
+<path d="M510 335 C 545 335, 560 280, 600 252" marker-end="url(#a2)"/>
+<path d="M135 284 L135 448" stroke-dasharray="4 4" marker-end="url(#a2)"/>
+<path d="M400 448 L400 372" marker-end="url(#a2)"/>
+<path d="M250 282 C 290 300, 300 320, 318 330" marker-end="url(#a2)"/>
+<path d="M680 298 L680 252" stroke-dasharray="4 4" marker-end="url(#a2)"/>
+</g>
+<g font-size="11.5" opacity=".85">
+<text x="520" y="152">writes</text><text x="522" y="214">event stream</text>
+<text x="788" y="102">events</text><text x="786" y="166">your replies</text>
+<text x="788" y="236">only writer</text>
+<text x="520" y="318">turn text</text>
+<text x="142" y="400">Claude Code writes</text><text x="142" y="414">the transcript</text>
+<text x="408" y="414">reads the tail</text><text x="408" y="428">of one transcript</text>
+<text x="258" y="312">turn ends</text>
+<text x="688" y="284">home name</text>
+</g>
+</g>
+</svg>
+<figcaption>The real board, as it runs now. The green box is the one process that writes the data; the dashed box is Claude Code's own folder, which the board only touches through the Stop hook's read of one transcript.</figcaption>
+</figure>
+
+<h3>What is on disk in <code>.claude/board/</code> today</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Path</th><th>Holds</th><th>Written by</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td><code>data/streams/</code></td><td>one file per card: owner, state, blocks, parking</td><td>server, from board.py and the page</td><td>9 cards (2 open on river-board-mgmt)</td></tr>
+<tr><td><code>data/items/</code></td><td>asks, decisions, your notes and replies</td><td>server</td><td>63</td></tr>
+<tr><td><code>data/talk/</code></td><td>each card's transcript; Claude's lines carry <code>sid</code>, the conversation id</td><td>server</td><td>208</td></tr>
+<tr><td><code>data/turns/</code></td><td>a turn's full text, kept when the conversation wrote a line in it (newest 300)</td><td>server, from the Stop hook</td><td>26</td></tr>
+<tr><td><code>claude_ids.json</code></td><td>name → conversation id, set when a waiter connects; used only for the meters</td><td>server</td><td>3 names</td></tr>
+<tr><td><code>server.json</code></td><td>port, pid and token of the running server</td><td>server</td><td>port 56452</td></tr>
+<tr><td><code>../board.json</code></td><td>the pointer: <code>mode</code>, title, the home session's name</td><td>the skill</td><td>home = <code>indigo-platform</code></td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band mist" id="sessions">
+<div class="wrap grid2">
+<div>
+<h2>How a conversation becomes a session today</h2>
+<p>A session is only a name. It exists on the board while a conversation runs a waiter under it, or while a card carries it as <code>owner</code>. A walk through what happens when you type <code>/board</code>:</p>
+<ol class="pass">
+<li>The skill reads <code>.claude/board.json</code>. You gave no name, so the conversation takes the pointer's home name, <code>indigo-platform</code>. The skill says: a session started with no name is the home session.</li>
+<li>It runs <code>board.py wait --session indigo-platform</code> in the background. The waiter opens <code>/events?role=waiter&amp;session=indigo-platform&amp;claude_session=&lt;its id&gt;</code>.</li>
+<li>The server checks its open waiters. If no one holds the name, it accepts the waiter and writes <code>indigo-platform → &lt;this id&gt;</code> to <code>claude_ids.json</code>, replacing whatever id was there.</li>
+<li>If another conversation holds the name, the server answers 409. The waiter retries for 15 s, then exits with code 3: "start this session under its own name". This conversation got exactly that at 13:47 UTC today, because <code>916275f6</code> holds <code>indigo-platform</code>.</li>
+<li>From then on the waiter wakes its conversation for replies on cards whose <code>owner</code> is that name. A card with no owner counts as the home session's.</li>
+</ol>
+</div>
+<div>
+<h3 style="margin-top:0">Who owns what, today</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Relation</th><th>Where it lives</th><th>Who writes it</th><th>When a conversation changes</th></tr></thead>
+<tbody>
+<tr><td>card → session name</td><td><code>streams.owner</code> (empty = home)</td><td>the session that opens the card, or the page's form</td><td>stays; the name now wakes whoever holds it</td></tr>
+<tr><td>name → conversation</td><td><code>claude_ids.json</code></td><td>server, at each waiter connect</td><td>silently overwritten by the next conversation to connect</td></tr>
+<tr><td>line → conversation</td><td><code>talk.sid</code></td><td><code>board.py</code>, from <code>CLAUDE_CODE_SESSION_ID</code></td><td>stays: the audit trail already exists</td></tr>
+<tr><td>turn → conversation</td><td><code>turns.sid</code></td><td>server, from the Stop hook</td><td>stays</td></tr>
+<tr><td>conversation → folder</td><td>nowhere on the board</td><td>-</td><td>-</td></tr>
+</tbody></table></div>
+<p class="note">So the audit you asked for (who wrote what) is mostly there already, through <code>sid</code>. What's missing is a record of which conversation holds a name now and which held it before, and a place on the page to show it.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="memory">
+<div class="wrap grid2">
+<div>
+<h2>The board and Claude's memory are separate</h2>
+<p>Claude Code keeps two things per project folder, in <code>~/.claude/projects/&lt;folder&gt;/</code>: one transcript per conversation, and a <code>memory/</code> folder that every conversation started in that folder shares. This board's folder has 14 transcripts and 90 memory files.</p>
+<p>The board reads neither as memory. Its only contact is the Stop hook, which reads the tail of the one transcript that just ended a turn and posts the text as a <code>turns</code> document.</p>
+<p><b>What this means for "a session holds its project":</b> a conversation's memory is fixed by the folder it was started in, not by the cards it owns. <code>river-board-mgmt</code> runs in the <code>indigo-platform</code> folder, so it reads indigo's memory while it works on cc-plugins. The board can't change that. It can record each session's folder, show it, and start a conversation in the right folder (D6).</p>
+</div>
+<div>
+<h3 style="margin-top:0">A card's context, three ways</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Source</th><th>Who has it</th><th>Survives a move</th></tr></thead>
+<tbody>
+<tr><td>The owning conversation's transcript: everything it read and reasoned</td><td>that conversation only</td><td>only by a fork (D4), which copies the whole transcript</td></tr>
+<tr><td>The card on the board: blocks, items, talk, saved turns</td><td>anyone who reads the board</td><td>yes: the new owner reads it (D3)</td></tr>
+<tr><td>Claude Code's <code>memory/</code> for the folder</td><td>every conversation in that folder</td><td>yes, if the new owner runs in the same folder</td></tr>
+</tbody></table></div>
+</div>
+</div>
+</section>
+
+<section class="band mist" id="edges">
+<div class="wrap">
+<h2>Edge cases: what happens today, and under the proposal</h2>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Case</th><th>Today</th><th>Proposed</th><th>Decision</th></tr></thead>
+<tbody>
+<tr><td>A second conversation in the folder runs <code>/board</code> with no name</td><td>It assumes it is the home session. Its waiter is refused, and it exits with code 3 after 15 s. Until then it may have written cards with no owner, which become the home session's.</td><td>It's asked for a name at once, with its display name offered. It never assumes the home name while that name is held.</td><td>D7</td></tr>
+<tr><td>A conversation never runs <code>/board</code></td><td>Not on the board; nothing wakes it.</td><td>The same. A conversation joins only when asked.</td><td>-</td></tr>
+<tr><td>The start message is pasted into the wrong conversation</td><td>The name moves without notice; <code>claude_ids.json</code> is overwritten (W8, 13:32 UTC today).</td><td>The session chip shows the conversation's title and id; the move is a <code>moved</code> line on each card.</td><td>D1, D3</td></tr>
+<tr><td>One conversation holds two names</td><td>Works, and is invisible (<code>d159aa24</code> held two names today).</td><td>One chip with both names and a warning; <code>check</code> names it.</td><td>D2</td></tr>
+<tr><td>The owning conversation is closed</td><td>The waiter exits with code 2. Cards say "away", and replies wait.</td><td>The sessions panel shows when it was last seen, and the card offers "Resume" (<code>claude --resume &lt;id&gt;</code>) or "Move".</td><td>D1, D3</td></tr>
+<tr><td>A conversation is compacted, or resumed after a restart</td><td>Same id; the waiter starts again; nothing changes.</td><td>The same.</td><td>-</td></tr>
+<tr><td>You fork a conversation</td><td>New id; the name stays with whoever starts its waiter.</td><td>The fork command carries the new name, and the card moves when the fork's waiter connects.</td><td>D4</td></tr>
+<tr><td>A card is about another repo (W9 is cc-plugins, run from indigo-platform)</td><td>It reads the wrong folder's memory.</td><td>The chip shows the folder; fork or start in the right folder and <code>join</code>.</td><td>D6</td></tr>
+<tr><td>A card's owner name is held by no conversation any more</td><td>Replies wait for ever, and <code>check</code> doesn't flag it.</td><td>The sessions panel flags it, and the card offers a move.</td><td>D1, D3</td></tr>
+<tr><td>The owning conversation is busy with a long turn on another card</td><td>Replies on its other cards wait unheard. The waiter wakes a conversation only between turns. Two notes on W8 waited about 5 minutes while this page was written (14:11 to 14:17 UTC).</td><td>The chip shows "busy on W9 since 14:11 UTC". Long work is forked into its own session.</td><td>D1, D4</td></tr>
+<tr><td>A card has a side topic (the pin fix inside W8)</td><td>It lives in the transcript, or becomes another card by hand.</td><td>A topic card under its parent, which can be raised to a card.</td><td>D5</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="proposal">
+<div class="wrap">
+<h2>Proposal: name stays, conversation is recorded and shown</h2>
+<p>The model: <b>session</b> (one Claude conversation: id, name, folder, title) → owns <b>cards</b> → which hold <b>topic cards</b> that can be raised to cards. A session's context spans the cards it owns. The recommended option comes first in each decision.</p>
+
+<div class="grid2">
+<div>
+<div class="dec"><h3 style="margin-top:0">D1. What identifies a session</h3>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> The name stays the identity. A new <code>sessions</code> record per name holds the conversation id, folder, title, first and last seen, and the ids that held it before. The server writes it when a waiter connects. Cards keep <code>owner</code>.</span></div>
+<div class="opt"><b>B</b><span>The conversation id is the identity, and the name only a label. Every <code>owner</code> becomes an id, unreadable on a card, and a fork changes it.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D2. One conversation, several names</h3>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> Warn, don't refuse: one chip shows both names with a warning, and <code>check</code> names it.</span></div>
+<div class="opt"><b>B</b><span>Refuse the second name, as a duplicate name is refused now. This blocks a person who means it.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D3. Move a card to another session</h3>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> "Move to session" on the card's chip. It writes <code>owner</code> and a <code>moved</code> line. The new owner wakes and reads the card's blocks, transcript and saved turns before acting.</span></div>
+<div class="opt"><b>B</b><span>A two-step move: the old owner writes a handoff first. Better context, but it stalls when the old owner isn't running.</span></div></div>
+</div>
+<div>
+<div class="dec"><h3 style="margin-top:0">D4. Fork a card's work into a new conversation</h3>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> "Fork into a new session" shows the command to run in the right folder, <code>claude --resume &lt;id&gt; --fork-session -n &lt;name&gt;</code>, and the first message to paste. The fork keeps the whole transcript. The card moves when the fork's waiter connects.</span></div>
+<div class="opt"><b>B</b><span>Only document the command in the skill.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D5. Topics under a card</h3>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> A topic is a card with a <code>parent</code>, so it has its own items, transcript, pins and owner. It's drawn inside its parent, and "Raise to a card" clears <code>parent</code>.</span></div>
+<div class="opt"><b>B</b><span>A <code>topic</code> field on items and lines: lighter, but no state, blocks or owner of its own.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D6. Folder and memory</h3>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> Record each session's folder and show it on the chip. A card about another repo is run by a conversation started in that repo, which joins this board (<code>board.py join</code> exists today).</span></div>
+<div class="opt"><b>B</b><span>Leave folders unrecorded, as today.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D7. A conversation that runs <code>/board</code> with no name <span class="warn">new</span></h3>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> If the home name is free, it becomes the home session, as today. If another conversation holds it, the skill asks you at once for a name and offers the conversation's display name. No silent home claim, and no 15 s wait ending in code 3.</span></div>
+<div class="opt"><b>B</b><span>Every conversation must give a name, the first one included.</span></div>
+<div class="opt"><b>C</b><span>Name it automatically from its display name or a short id, without asking.</span></div></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band mist" id="mockups">
+<div class="wrap">
+<h2>Screens: how it would look and behave</h2>
+<p>Mockups in the board's own style, with this board's real names and ids. States such as "away 2 h" are examples. Nothing here is clickable.</p>
+<div class="mockgrid">
+
+<figure>
+<div class="mock">
+<div class="mrow" style="justify-content:space-between"><span class="mtitle">indigo-platform</span><span class="mrow"><span class="chip need">2 need you</span><span class="chip ok"><span class="dot"></span>2 listening</span></span></div>
+<div class="mtab" style="margin-top:12px"><span>All</span><span>indigo-platform</span><span>genai-ingest</span><span class="on">river-board-mgmt</span><span>Sessions</span></div>
+<div class="card need">
+<div class="chead"><span class="pill">you</span><span class="ctitle">W9 Session-aware board (design)</span><span class="chip ok sel"><span class="dot"></span>river-board-mgmt ▾</span>
+<span class="csum">River-board management board · 46404af5 · ~/…/indigo-platform</span></div>
+<div class="menu">
+<div class="h">Move to session</div>
+<div>indigo-platform · Indigo-core PR 28 · listening</div>
+<div>genai-ingest · Instrumentation framework · away 2 h</div>
+<hr><div class="on">Fork into a new session…</div><div>Resume command for this session</div>
+</div>
+<div class="topic"><span class="chip">topic</span><span>Pin rendering</span><span class="chip">river-board-mgmt</span><span class="btn">Raise to a card</span></div>
+<div class="topic"><span class="chip">topic</span><span>Inline-code colour</span><span class="chip">river-board-mgmt</span><span class="btn">Raise to a card</span></div>
+</div>
+</div>
+<figcaption>1. The card's chip names the conversation behind it: title, short id and folder. Its menu moves or forks the card. Topics sit inside the parent card. (D1, D3, D4, D5, D6)</figcaption>
+</figure>
+
+<figure>
+<div class="mock">
+<div class="mtab"><span>All</span><span>indigo-platform</span><span>genai-ingest</span><span>river-board-mgmt</span><span class="on">Sessions</span></div>
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Conversation</th><th>Folder</th><th>Cards</th><th>State</th></tr></thead>
+<tbody>
+<tr><td class="m">indigo-platform</td><td>Indigo-core PR 28 plugin_context<br><span class="m">916275f6</span></td><td class="m">indigo-platform</td><td>home</td><td><span class="chip ok"><span class="dot"></span>listening</span></td></tr>
+<tr><td class="m">genai-ingest</td><td>Instrumentation framework support worktree<br><span class="m">d159aa24</span></td><td class="m">indigo-platform</td><td>0</td><td><span class="chip">away 2 h</span></td></tr>
+<tr><td class="m">river-board-mgmt</td><td>River-board management board<br><span class="m">46404af5</span> <span style="color:var(--mmut)">(was d159aa24 until 13:47 UTC)</span></td><td class="m">indigo-platform</td><td>2</td><td><span class="chip ok"><span class="dot"></span>listening</span></td></tr>
+</tbody></table></div>
+<div class="card need" style="padding:8px 12px;margin-top:12px"><span class="chip need">same conversation</span> At 13:32 UTC, <span class="m">genai-ingest</span> and <span class="m">river-board-mgmt</span> both led to <span class="m">d159aa24</span>. This row would show the warning then.</div>
+</div>
+<figcaption>2. A Sessions tab: every name, the conversation that holds it, the one that held it before, its folder and state. A shared conversation gets a warning. (D1, D2)</figcaption>
+</figure>
+
+<figure>
+<div class="dlg mock">
+<div class="mtitle" style="font-size:16px">Fork W9 into a new session</div>
+<p style="margin:6px 0 10px;color:var(--mmut)">Run this in a terminal. The new conversation starts with this one's whole transcript. W9 moves to it when its waiter connects.</p>
+<div class="mrow" style="margin-bottom:8px"><label>New name <span class="chip sel">w9-sessions</span></label><label>Folder <span class="chip">~/workspace/git/public/cc-plugins</span></label></div>
+<pre>cd ~/workspace/git/public/cc-plugins
+claude --resume 46404af5-193e-4b45-930d-47a14a8647d6 --fork-session -n w9-sessions</pre>
+<p style="margin:10px 0 6px;color:var(--mmut)">Then paste:</p>
+<pre>Work on the board as w9-sessions: join /Users/sela/workspace/git/ops/indigo-platform
+and take W9 Session-aware board (design).</pre>
+<div class="mrow" style="justify-content:flex-end;margin-top:10px"><span class="btn">Cancel</span><span class="btn pri">Copy both</span></div>
+</div>
+<figcaption>3. The fork dialog. Picking the cc-plugins folder gives the fork that repo's memory and makes it join this board, which is D6 applied to W9 itself. (D4, D6)</figcaption>
+</figure>
+
+<figure>
+<div class="term">
+<div><span class="u">&gt; /board</span></div>
+<div class="c" style="margin-top:6px">The home session <span class="q">indigo-platform</span> is held by another conversation:</div>
+<div class="c">  Indigo-core PR 28 plugin_context (916275f6), listening.</div>
+<div class="c" style="margin-top:6px">What should this conversation be called on the board?</div>
+<div class="c">  1. instrumentation-framework   (its display name)</div>
+<div class="c">  2. genai-ingest                (a name no one holds now)</div>
+<div class="c">  3. Type a name</div>
+<div class="c">  4. Stay off the board</div>
+</div>
+<figcaption>4. A second conversation runs <code>/board</code> with no name. It's asked at once, instead of claiming the home name and exiting with code 3 fifteen seconds later. (D7)</figcaption>
+</figure>
+
+</div>
+</div>
+</section>
+
+<section class="band" id="data">
+<div class="wrap">
+<h2>New data fields</h2>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Field</th><th>Where</th><th>Written by</th><th>When</th><th>Read by</th><th>Decision</th></tr></thead>
+<tbody>
+<tr><td><code>claudeId</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>a waiter connects</td><td>chip, Sessions tab, resume and fork commands</td><td>D1</td></tr>
+<tr><td><code>folder</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server, from the waiter's folder</td><td>a waiter connects</td><td>chip, fork dialog</td><td>D1, D6</td></tr>
+<tr><td><code>title</code></td><td><code>sessions/&lt;name&gt;</code></td><td>you, on the page; or the <code>-n</code> name if Claude Code exposes it (not verified)</td><td>any time</td><td>chip, Sessions tab</td><td>D1</td></tr>
+<tr><td><code>firstSeen</code>, <code>lastSeen</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>connect and disconnect</td><td>"away 2 h", the stale-name flag</td><td>D1</td></tr>
+<tr><td><code>held</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>a different id takes the name</td><td>"was d159aa24 until 13:47 UTC"</td><td>D1, D2</td></tr>
+<tr><td><code>parent</code></td><td><code>streams/&lt;id&gt;</code></td><td>page or session</td><td>a topic is opened or raised</td><td>page (nesting), <code>check</code></td><td>D5</td></tr>
+<tr><td><code>kind: "moved"</code></td><td><code>talk</code></td><td>page or session</td><td>a card changes owner</td><td>Chat tab, the new owner's catch-up</td><td>D3</td></tr>
+</tbody></table></div>
+<p class="note"><code>claude_ids.json</code> becomes the <code>sessions</code> collection. The meters keep working from <code>claudeId</code>.</p>
+</div>
+</section>
+
+<section class="band mist" id="build">
+<div class="wrap grid2">
+<div>
+<h2>Build and test</h2>
+<ol class="pass">
+<li>Talk to Roy with this page before building. PR #1 (pin rendering and inline code) is open, and the Slack message mentions this design.</li>
+<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topics). Each updates <code>SKILL.md</code> with its behaviour.</li>
+<li>Each comes with server and page tests in <code>tests/test_board.py</code>, and a run on a throwaway board in a scratch folder with two real conversations (<code>claude -n rb-test-a</code>, <code>-n rb-test-b</code>).</li>
+<li>Work in the worktree <code>~/workspace/git/public/cc-plugins-worktrees/session-aware-board</code>, never in the clone the live board runs from.</li>
+</ol>
+</div>
+<div>
+<h2>Open questions</h2>
+<ol class="pass">
+<li>Should a move also wake the old owner, so it stops acting on the card mid-turn?</li>
+<li>Should a <code>sessions</code> record expire after a long silence, or stay as history?</li>
+<li>Does Claude Code give a shell the conversation's display name? Not verified. If it doesn't, you type a title once per session on the page.</li>
+<li>Does Roy want this upstream, or as a fork-only feature?</li>
+</ol>
+</div>
+</div>
+</section>
+
+</body>
+</html>
