@@ -147,6 +147,26 @@ Selected: the server detects it and the board says so.
   and `board.py check` lists it.
 - The board cannot load the hook itself; only a restart does.
 
+### D10. Reconnecting after a restart (ruled: A, 2026-12-16)
+
+The waiter is a background shell task of the conversation. A restart of VS Code or the terminal ends Claude Code's
+process and its tasks with it (the waiter's output ends `[killed]`; Claude Code reports it as "didn't finish before
+the previous session ended"). The skill starts the waiter only at the end of a turn, and a resumed conversation takes
+no turn until the person writes to it, so its cards go unheard until then. The page says "away" only for the home
+session's waiter; another session's card says "reads replies at its next turn".
+
+Selected:
+
+- A `SessionStart` hook for `resume` (the plugin's second hook): in a folder with a board, it adds a line to the
+  conversation's context naming its board session and telling it to start its waiter first thing at its next turn,
+  whatever the message, and to read what waited. Not verified: whether a `SessionStart` hook can make a conversation
+  act with no message. It is expected to add context only, so one message is still needed.
+- The page shows "away" per session, not only for the home one: a session whose waiter was connected and dropped says
+  "away since <time>: send that conversation any message" on its chip and on its cards. It reads `lastSeen` from the
+  `sessions` record (D1); no new field.
+
+Design only until D1-D7 are ruled.
+
 ## Worked example
 
 The case above, under D1–D5 A:
@@ -164,7 +184,7 @@ The case above, under D1–D5 A:
 - Work in a separate worktree of the clone; the live board runs from the clone's checked-out branch.
 - Each decision lands as its own pull request: D1+D2+D7 (data, chip, naming), D3 (move), D4+D6 (fork command, folder),
   D5 (topics), D8 (queue, listening during a turn, hand-off to agents; starts with the mid-turn delivery test),
-  D9 (missing-hook detection).
+  D9 (missing-hook detection), D10 (resume hook, away per session).
 - Each comes with server and page tests in `tests/test_board.py`, run under node as the page tests are, and a check
   on a throwaway board in a scratch folder with two Claude conversations.
 - The skill (`SKILL.md`) changes in the same pull request as the behaviour it describes.
