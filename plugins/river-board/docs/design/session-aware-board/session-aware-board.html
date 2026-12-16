@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Session-aware river board</title>
-<meta name="claude:search" content="A design explainer for a local project board that Claude Code conversations write to. It shows how the board's parts talk today, how a conversation becomes a session, the edge cases, and a proposal with screen mockups of session chips, a move and fork menu, a sessions panel and topic cards. Reads like an architecture review with wireframes.">
+<meta name="claude:search" content="A design explainer for a local project board that Claude Code conversations write to. It shows how the board's parts talk today, how messages move between a card and a conversation in both directions, how a conversation becomes a session, the edge cases, and a proposal with screen mockups of session chips, a move and fork menu, a sessions panel and topic cards. Reads like an architecture review with wireframes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -133,7 +133,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </header>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D7</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
+<a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D7</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
 </nav>
 
 <section class="band" id="today">
@@ -243,6 +243,99 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </tbody></table></div>
 <p class="note">So the audit you asked for (who wrote what) is mostly there already, through <code>sid</code>. What's missing is a record of which conversation holds a name now and which held it before, and a place on the page to show it.</p>
 </div>
+</div>
+</section>
+
+<section class="band" id="messages">
+<div class="wrap">
+<h2>How a card and a conversation talk, both ways</h2>
+<p>Nothing pushes into a terminal or a VS Code tab. The conversation starts a small background process, the <b>waiter</b>, which keeps a stream open to the server. When you write on one of its cards, the waiter ends, and Claude Code wakes the conversation that started it. Every write, from the page or from the conversation, goes through the server, which sends the change to everything that is connected. Here is your reply on W9 from 15:00 UTC today, step by step:</p>
+<figure class="scroll">
+<svg class="dia" viewBox="0 0 960 620" role="img" aria-label="Sequence: the conversation starts a waiter; the waiter streams from the server; your reply is written through the server, which sends it to the page and the waiter; the waiter exits and Claude Code wakes the conversation; the conversation stamps the reply read and writes its answer through board.py; the server sends both to the page; at turn end the Stop hook posts the turn's text; the conversation starts the waiter again" style="min-width:760px">
+<defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="Inter,sans-serif" font-size="12.5" fill="currentColor">
+<g font-weight="600" font-size="13.5" text-anchor="middle">
+<text x="90" y="24">Your page</text><text x="280" y="24">Board server</text><text x="470" y="24">Waiter process</text><text x="660" y="24">Claude conversation</text><text x="860" y="24">Stop hook</text>
+</g>
+<g font-size="11.5" text-anchor="middle" opacity=".7">
+<text x="90" y="40">board.html</text><text x="280" y="40">one per project</text><text x="470" y="40">board.py wait --session</text><text x="660" y="40">river-board-mgmt, 46404af5</text><text x="860" y="40">board_hooks.py</text>
+</g>
+<g stroke="currentColor" stroke-width="1" stroke-dasharray="3 5" opacity=".45">
+<line x1="90" y1="50" x2="90" y2="610"/><line x1="280" y1="50" x2="280" y2="610"/><line x1="470" y1="50" x2="470" y2="610"/><line x1="660" y1="50" x2="660" y2="610"/><line x1="860" y1="50" x2="860" y2="610"/>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<line x1="660" y1="78" x2="474" y2="78" marker-end="url(#a3)"/>
+<line x1="470" y1="118" x2="284" y2="118" marker-end="url(#a3)"/>
+<line x1="280" y1="152" x2="466" y2="152" marker-end="url(#a3)"/>
+<line x1="280" y1="186" x2="94" y2="186" marker-end="url(#a3)"/>
+<line x1="90" y1="232" x2="276" y2="232" marker-end="url(#a3)" stroke="#00a862" stroke-width="2.5"/>
+<line x1="280" y1="266" x2="94" y2="266" marker-end="url(#a3)"/>
+<line x1="280" y1="266" x2="466" y2="266" marker-end="url(#a3)"/>
+<line x1="470" y1="306" x2="656" y2="306" marker-end="url(#a3)" stroke="#00a862" stroke-width="2.5"/>
+<line x1="660" y1="356" x2="284" y2="356" marker-end="url(#a3)"/>
+<line x1="280" y1="386" x2="94" y2="386" marker-end="url(#a3)"/>
+<line x1="660" y1="436" x2="284" y2="436" marker-end="url(#a3)"/>
+<line x1="280" y1="466" x2="94" y2="466" marker-end="url(#a3)"/>
+<line x1="660" y1="510" x2="856" y2="510" marker-end="url(#a3)"/>
+<line x1="860" y1="540" x2="284" y2="540" marker-end="url(#a3)"/>
+<line x1="660" y1="590" x2="474" y2="590" marker-end="url(#a3)"/>
+</g>
+<text x="566" y="72" text-anchor="middle">1 starts it in the background</text>
+<text x="376" y="112" text-anchor="middle">2 GET /events, role=waiter</text>
+<text x="376" y="146" text-anchor="middle">3 every collection, ping each 10 s</text>
+<text x="186" y="180" text-anchor="middle">4 "listening": river-board-mgmt</text>
+<text x="186" y="226" text-anchor="middle" font-weight="600">5 you reply: POST /api/write</text>
+<text x="186" y="260" text-anchor="middle">6 items changed</text>
+<text x="376" y="260" text-anchor="middle">6 items changed</text>
+<text x="566" y="294" text-anchor="middle" font-weight="600">7 unread reply on its card:</text>
+<text x="566" y="324" text-anchor="middle">prints it and exits; Claude Code</text>
+<text x="566" y="339" text-anchor="middle">wakes the conversation</text>
+<text x="470" y="350" text-anchor="middle">8 board.py update: seenAt (POST /api/write)</text>
+<text x="186" y="380" text-anchor="middle">"Claude has read this"</text>
+<text x="670" y="406" font-size="11.5" opacity=".8">acts: reads, edits, git</text>
+<text x="470" y="430" text-anchor="middle">9 board.py batch: answer, card, talk line (sid)</text>
+<text x="186" y="460" text-anchor="middle">answer and card redrawn</text>
+<text x="760" y="504" text-anchor="middle">10 turn ends</text>
+<text x="570" y="534" text-anchor="middle">11 POST /api/turn: the turn's text, kept as "Full text"</text>
+<text x="566" y="584" text-anchor="middle">12 starts the waiter again</text>
+</g>
+</svg>
+<figcaption>Green arrows are the two hops that carry your words: your reply into the server, and the waiter's exit that wakes the conversation. Every other arrow is the server keeping everyone current, or the conversation writing back.</figcaption>
+</figure>
+
+<div class="grid2">
+<div>
+<h3>What the conversation starts</h3>
+<ol class="pass">
+<li><code>/board</code> runs the skill, which runs <code>board.py start</code> (it starts the server if none is running and opens the page) and then <code>board.py wait --session river-board-mgmt</code> as a background command.</li>
+<li>The waiter opens <code>GET /events?role=waiter&amp;session=river-board-mgmt&amp;claude_session=46404af5…</code>. The server records the name → conversation id, sends every collection, then a ping each 10 s. If 30 s pass with nothing, the waiter reconnects.</li>
+<li>After each event the waiter checks its wake rules: a reply on a card its session owns with no <code>seenAt</code> after it, a parked card that has fallen due, a compact request, a mirror request. While none holds, it keeps listening. Nothing polls: it wakes on the event itself, or at a parked card's due time.</li>
+</ol>
+<h3>Messages in: from a card to the conversation</h3>
+<ol class="pass">
+<li>You write on a card. The page sends <code>POST /api/write</code> with the item's <code>status: answered</code>, your text and <code>repliedAt</code>. The card's pill reads "sent to Claude".</li>
+<li>The server writes the file, then sends the whole <code>items</code> collection to every open stream: your page, other pages, and every waiter.</li>
+<li>The waiter of the session that owns the card finds the unread reply. It prints the reply as JSON lines and exits.</li>
+<li>Claude Code sees that a background command it started has finished, and wakes that conversation with its output. It wakes the conversation that started the waiter, wherever that conversation runs. The board doesn't know which window it is in.</li>
+</ol>
+</div>
+<div>
+<h3>Messages out: from the conversation to the card</h3>
+<ol class="pass">
+<li>The conversation stamps <code>seenAt</code> with <code>board.py update</code> (a <code>POST /api/write</code>, pinned to the item's version). The page shows "Claude has read this", and the pill reads "running".</li>
+<li>It does the work, then writes everything in one <code>board.py batch</code>: the item's answer and status, a transcript line stamped with its conversation id (<code>sid</code>), and the card's summary, blocks and news.</li>
+<li>When the turn ends, the plugin's Stop hook reads the tail of this conversation's transcript and sends the turn's text (<code>POST /api/turn</code>). The server keeps it for the card's "Full text" view, but only if the conversation wrote a transcript line during that turn.</li>
+<li>The conversation starts the waiter again. It exits at once if another reply came in meanwhile.</li>
+</ol>
+<h3>How the board stays current</h3>
+<ul>
+<li>The server is the only writer. A page write and a conversation write never overwrite each other, and a write pinned to an old version is refused.</li>
+<li>Every write goes out at once, as the changed collection, to every page and every waiter. There is no refresh and no polling. A page that loses the stream reconnects by itself.</li>
+<li><b>The gap:</b> from step 7 to step 12 the session has no waiter. A reply on any of its other cards waits, and the chip shows it as not listening. That's the "busy conversation" case in the edge-case table.</li>
+</ul>
+</div>
+</div>
+<p class="note">W9 doesn't change this pipe. It records which conversation holds each name, shows it, and lets a card change owner. The waiter stays the only path in, and <code>board.py</code> the only path out.</p>
 </div>
 </section>
 
