@@ -32,6 +32,7 @@ To update to a new version later, in this order:
 | A board for this project | In a session in the project folder, type `/river-board:board` | The session offers the work streams it would put on the board, opens the page in the browser and becomes the home session |
 | To answer Claude | Reply on the card and press Send, or Enter (Shift+Enter starts a new line) | The session wakes while the header's chip says "listening" or "running". When it says "away", type "read the board" in the chat |
 | A new work stream | The plus button in the header, or `/river-board:board <text>` | A new card with your text as its first note |
+| Something checked on a schedule | The plus button, tick "New recurring card", and give the instructions, what is worth your attention and the schedule | A card that runs every N hours, daily or weekly. Runs with nothing for you add one line to it; a run with findings opens a result card, W57.1. See [Recurring cards](#recurring-cards) |
 | A second session on the same project | Start it with a name of its own ("work on the board as <name>"), then type `/river-board:board` | It joins the board and offers to add its own work streams |
 | A session in another folder on the same board | In that folder, type `/river-board:board` and choose the board to join | It lists your other boards, asks whether to open a new board here or join one, and on join works on that board under its own name |
 | The board again in a later session | `/river-board:board` | It says what waits for you and starts listening |
@@ -44,7 +45,8 @@ To update to a new version later, in this order:
   blocks, or whose move it is. Cards that need you come first, cards with news second.
 - **Rename a card**: the pencil after a card's title lets you change the title on the page. Its number stays.
 - **Card numbers**: every card has a number, W1, W2 and so on, given once and never reused. Say "merge W3 into W7"
-  and Claude knows which cards you mean. A click on the number copies it.
+  and Claude knows which cards you mean. A click on the number copies it. A result card of a recurring card is
+  numbered under it: W57.1, W57.2.
 - **Three sides per card, four with pins**: updates and findings (with "New since you last read", what is running,
   what is next), the items that need you, and Chat, the lines said on that stream (see
   [Layout choices and Chat](#layout-choices-and-chat)).
@@ -77,7 +79,8 @@ To update to a new version later, in this order:
 - **Findings that stay current**: the server stamps when a card's Updates and findings were last written, and
   `board.py check` names a card whose transcript ran 5 or more of Claude's lines past them.
 - **Cards in a steady order**: by state (your move, running, blocked, idle, parked, done), news first within a
-  state, parked cards by due time. When the order changes while you read, the card you look at stays in place.
+  state, but parked cards by due time only, soonest first. When the order changes while you read, the card you
+  look at stays in place.
 - **Alerts**: a chime when a new item needs you while the tab is not in front ("Alerts" in the cog, per viewer).
 - **An archive** for finished streams, and **a log**: every card's transcript in one timeline, one short line each,
   folded until you open it, and off in the cog if you do not use it.
@@ -85,15 +88,19 @@ To update to a new version later, in this order:
   each of your replies in the chat ("Echo my replies in the chat", off by default), and pick a light, dark or
   system theme for your own view. Its last line names the version of the board server that is running, which stays
   the older one until that server restarts.
+- **A split view per viewer**, the toggle after Expand all: the cards as a list at the left (number, title, pills,
+  summary, what comes next, last change) and the chosen card, open, at the right, as in Gmail or Outlook. Drag the
+  line between them to resize the list (240 px to half the page; double-click for a third), and use Arrow Up and
+  Arrow Down in the list. Choosing a card does not mark it read. Below 720 px wide the page shows the stacked view.
 - **Size and width per viewer** in the cog: Size zooms the whole page to 100, 110, 125, 140 or 150 percent, and
   Width sets the column to Narrow (920 px), Wide (1280 px, the default) or Full (the whole window).
 - **A header that keeps to one row**: the title (cut with an ellipsis on a short row, the full title on hover), a
   chip with the number of items that need you, the session chip, the board's last change time ("changed HH:MM", with
   the date when it is not today, and the full time on hover), the meters and the cog. When the row is short, the
   meter labels go first, then the last change time; the session chip always stays. Only when the meters, the Compact
-  button and the cog alone are too wide (a phone, a large Size) does it wrap. Countdowns, when set, take a second row, with three
-  icon buttons at its right: New work stream, Collapse all and Expand all. Without countdowns those buttons sit left
-  of the cog.
+  button and the cog alone are too wide (a phone, a large Size) does it wrap. Countdowns, when set, take a second row, with four
+  icon buttons at its right: New work stream, Collapse all, Expand all and the view toggle. Without countdowns those
+  buttons sit left of the cog.
 - **Colour palettes**: Slate, Paper, Ocean or Contrast, each with a light and a dark set, chosen in the cog per viewer.
 - **A time zone per viewer** in the cog: UTC by default, this device's zone, or any name such as `Europe/Berlin`.
 - **Times in card text** written as `HH:MM UTC` show in your zone, with the written time on hover.
@@ -142,7 +149,8 @@ shows in the browser's history and in a downloaded file's "where from" details. 
 ## Requirements
 
 - Claude Code.
-- `python3` (standard library only) and a browser on the same machine.
+- `python3` (standard library only) and a browser on the same machine. Recurring cards need Python 3.9 or later
+  (and on Windows the `tzdata` package) for their time zones.
 
 ## Install
 
@@ -226,6 +234,30 @@ ask: proceed, not yet, or drop it. A card the session parked to run a check runs
   an ask), or un-parks the card.
 - **By a note to Claude**: write on the card, for example "park this until Monday, waiting on the review", and the
   session parks it.
+
+## Recurring cards
+
+A recurring card holds standing instructions, a line on what counts as worth your attention, and a schedule: every
+N hours, daily at a time, or weekly on a day at a time, in a time zone the card keeps (your page's zone when you
+make it). Make one with the plus button and "New recurring card", or ask Claude in the chat.
+
+- **Its state** reads "scheduled" between runs (stored as parked).
+- **Under its title**: the next run in your zone and the schedule in words, or "Paused". Its Updates and findings
+  list the last 20 runs, each "nothing new" or the result card it opened or added to. A quiet run does not mark the
+  card new.
+- **A run with findings** opens a result card, W57.1, titled after the recurring card and the run's time, with the
+  findings and an ask with "Seen". A line under its title leads back to the recurring card. While that card is open
+  and you have not replied, later runs add their findings to it, with a new ask, instead of opening another one.
+  Once you reply or it is closed, the next findings open W57.2.
+- **Controls** beside Send: Pause or Resume, Run now, and Edit schedule. "Remind me" is not offered on a recurring
+  card.
+- **A run that stopped** (the session ended during it) is cleared by the next session once it is past its timeout;
+  until then the card says "Running now.", after it, that the run did not finish.
+- **No session open**: runs wait. The next session runs once and says how many runs it missed. A run still going
+  when the next falls due skips that one, and the next run says so. A run that would change something (a deploy, a
+  mail) asks you first on its result card.
+- The schedule's times are worked out by `board.py` with Python's `zoneinfo` (Python 3.9 or later; on Windows also
+  the `tzdata` package), daylight saving included.
 
 ## Full text of a turn
 
