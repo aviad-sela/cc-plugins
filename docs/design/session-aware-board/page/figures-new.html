@@ -1,0 +1,83 @@
+<!-- FIG:classes -->
+<figure class="scroll">
+<svg class="dia" viewBox="0 0 980 360" role="img" aria-label="Case S: the shell is in a sibling worktree with no pointer above it; the search reaches the home folder and the waiter refuses with No board here. Case W: the shell is below a nearer board; the search stops at that board, the waiter connects to it without a word, and the conversation's own board shows nobody listening." style="min-width:760px">
+<defs><marker id="up" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="IBM Plex Mono,monospace" font-size="13" fill="currentColor">
+<text x="0" y="20" font-family="Space Grotesk,sans-serif" font-weight="700" font-size="17">Case S: no pointer (12-17)</text>
+<text x="0" y="56">~/workspace/git/ops/</text>
+<text x="24" y="84">indigo-platform/</text>
+<rect x="160" y="68" width="150" height="24" rx="5" fill="none" stroke="#00a862" stroke-width="2"/>
+<text x="168" y="85" font-size="12">board.json: the board</text>
+<text x="24" y="122">indigo-worktrees/evaluator-try/</text>
+<text x="48" y="150">indigo-core/packages/</text>
+<text x="72" y="178">evaluation/src/indigo/evaluation</text>
+<text x="72" y="198" font-size="12" fill="#00a862">shell here: board.py wait</text>
+<path d="M330 176 C390 160 390 70 330 56" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#up)"/>
+<text x="398" y="112" font-size="12">looks up:</text>
+<text x="398" y="128" font-size="12">no pointer</text>
+<text x="398" y="144" font-size="12">on the way</text>
+<rect x="0" y="232" width="440" height="58" rx="6" fill="none" stroke="currentColor" stroke-width="1.2"/>
+<text x="12" y="256">0.26.5: exit 1, "No board here"</text>
+<text x="12" y="278" font-size="12">Loud. But the skill says: any other error, start it again.</text>
+<text x="0" y="326" font-family="Inter,sans-serif" font-size="13.5">indigo-worktrees is a sibling of indigo-platform, not below it,</text>
+<text x="0" y="344" font-family="Inter,sans-serif" font-size="13.5">so no parent of the shell's folder holds the board.</text>
+
+<text x="520" y="20" font-family="Space Grotesk,sans-serif" font-weight="700" font-size="17">Case W: wrong pointer</text>
+<text x="520" y="56">proj/</text>
+<rect x="580" y="40" width="250" height="24" rx="5" fill="none" stroke="#00a862" stroke-width="2"/>
+<text x="588" y="57" font-size="12">board.json: Outer, alpha's board</text>
+<text x="544" y="100">sub/</text>
+<rect x="590" y="84" width="170" height="24" rx="5" fill="none" stroke="#c77700" stroke-width="2"/>
+<text x="598" y="101" font-size="12">board.json: Inner</text>
+<text x="568" y="144">deeper/</text>
+<text x="568" y="164" font-size="12" fill="#00a862">shell here: board.py wait</text>
+<path d="M650 140 C700 132 790 124 765 104" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#up)"/>
+<text x="790" y="140" font-size="12">stops at the</text>
+<text x="790" y="156" font-size="12">nearest pointer</text>
+<rect x="520" y="232" width="460" height="58" rx="6" fill="none" stroke="#c77700" stroke-width="1.6"/>
+<text x="532" y="256">0.26.5: connects to Inner, prints nothing</text>
+<text x="532" y="278" font-size="12">Silent. Outer shows nobody listening; replies there wait.</text>
+<text x="520" y="326" font-family="Inter,sans-serif" font-size="13.5">Real forms: a board.json tracked by git and copied into</text>
+<text x="520" y="344" font-family="Inter,sans-serif" font-size="13.5">every worktree; a board in a workspace root; Roy's case, if a pointer.</text>
+</g>
+</svg>
+<figcaption>Both cases were run on throwaway boards with the 0.26.5 code. The folder decides the board in both; only case S tells the conversation anything.</figcaption>
+</figure>
+<!-- /FIG -->
+
+<!-- FIG:mock -->
+<div class="mockgrid">
+<figure>
+<div class="mock">
+<div class="mrow"><span class="mtitle">indigo-platform</span><span class="chip ok"><span class="dot"></span>river-board-mgmt <b>ⓘ</b></span></div>
+<div class="note" style="margin:6px 0 10px">Hover on the chip: <span class="m">46404af5 · listening since 12-17 11:40 · started in indigo-platform</span></div>
+<div class="dlg">
+<div class="mtitle" style="font-size:15px">Session river-board-mgmt</div>
+<table>
+<tr><td>Conversation</td><td class="m">46404af5…</td></tr>
+<tr><td>Waiter started in</td><td class="m">~/workspace/git/ops/indigo-platform</td></tr>
+<tr><td>Listening</td><td>since 12-17 11:40</td></tr>
+<tr><td>Before</td><td class="m">d159aa24…, until 12-16 13:47</td></tr>
+</table>
+<div class="note" style="margin-top:8px">Open this conversation in a terminal:</div>
+<pre>claude --resume 46404af5-…</pre>
+</div>
+</div>
+<figcaption>Wave 1 on a board with one session: the header's listening chip carries the record. Owner chips and session tabs appear only with two or more sessions.</figcaption>
+</figure>
+<figure>
+<div class="mock">
+<div class="mtab"><span>indigo-platform</span><span class="on">genai-ingest <span class="chip need">two names</span></span><span>river-board-mgmt <span class="chip need">two names</span></span></div>
+<div class="note">Info click on either tab: <span class="m">d159aa24… holds genai-ingest and river-board-mgmt on this board.</span></div>
+</div>
+<div class="term" style="margin-top:14px">
+<div class="u">$ board.py wait --session alpha</div>
+<div class="q">This conversation is alpha on Outer (proj) and has never listened on Inner (proj/sub), the board found from this folder.</div>
+<div class="c">To listen on its own board: board.py wait --project proj --session alpha</div>
+<div class="c">To join this one: board.py wait --project proj/sub --session alpha</div>
+<div class="u">exit 5</div>
+</div>
+<figcaption>Left: the 12-16 13:32 state, marked without hovering. Right: case W with the check (D15 B); the waiter ends before it connects.</figcaption>
+</figure>
+</div>
+<!-- /FIG -->

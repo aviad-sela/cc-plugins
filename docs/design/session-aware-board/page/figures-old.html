@@ -1,0 +1,148 @@
+<!-- FIG:today -->
+<figure class="scroll">
+<svg class="dia" viewBox="0 0 980 560" role="img" aria-label="Conversations run board.py, which talks HTTP to one local server per project; the server alone writes the data files and streams events to the page and to each waiter; the Stop hook reads a conversation's transcript and posts the turn text" style="min-width:720px">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="Inter,sans-serif" font-size="13" fill="currentColor">
+<text x="20" y="24" font-weight="600">Claude Code conversations</text>
+<text x="20" y="40" font-size="12" opacity=".7">VS Code tabs or terminals, all started in</text>
+<text x="20" y="54" font-size="12" opacity=".7">~/workspace/git/ops/indigo-platform</text>
+<g fill="none" stroke="currentColor" stroke-width="1.4">
+<rect x="20" y="70" width="230" height="62" rx="8"/><rect x="20" y="146" width="230" height="62" rx="8"/><rect x="20" y="222" width="230" height="62" rx="8"/>
+<rect x="320" y="120" width="190" height="110" rx="8"/>
+<rect x="320" y="300" width="190" height="70" rx="8"/>
+<rect x="580" y="100" width="200" height="150" rx="8" stroke="#00a862" stroke-width="2.5"/>
+<rect x="830" y="60" width="140" height="90" rx="8"/>
+<rect x="830" y="200" width="140" height="150" rx="8"/>
+<rect x="20" y="450" width="490" height="90" rx="8" stroke-dasharray="6 4"/>
+<rect x="580" y="300" width="200" height="70" rx="8"/>
+</g>
+<g font-family="IBM Plex Mono,monospace" font-size="12">
+<text x="32" y="94">916275f6 Indigo-core PR 28</text><text x="32" y="114" opacity=".75">name: indigo-platform (home)</text>
+<text x="32" y="170">d159aa24 Instrumentation</text><text x="32" y="190" opacity=".75">name: genai-ingest</text>
+<text x="32" y="246">46404af5 River-board mgmt</text><text x="32" y="266" opacity=".75">name: river-board-mgmt</text>
+<text x="332" y="144" font-weight="600" font-size="13">board.py</text>
+<text x="332" y="166">wait --session &lt;name&gt;</text><text x="332" y="184">batch / update / get</text><text x="332" y="202">status / check</text><text x="332" y="220" opacity=".75">stamps sid on its lines</text>
+<text x="332" y="324" font-weight="600" font-size="13">Stop hook</text><text x="332" y="344">board_hooks.py stop</text><text x="332" y="360" opacity=".75">at every turn's end</text>
+<text x="592" y="124" font-weight="600" font-size="13">board_server.py</text>
+<text x="592" y="146">127.0.0.1:56452</text><text x="592" y="164">one per project</text><text x="592" y="182">keeps waiters by name</text><text x="592" y="200">refuses a 2nd waiter</text><text x="592" y="218">  of one name (409)</text><text x="592" y="236" opacity=".75">ends after 30 min idle</text>
+<text x="842" y="84" font-weight="600" font-size="13">board.html</text><text x="842" y="104">your browser</text><text x="842" y="122">or installed app</text><text x="842" y="140" opacity=".75">chips, tabs, forms</text>
+<text x="842" y="224" font-weight="600" font-size="13">.claude/board/</text><text x="842" y="246">data/&lt;coll&gt;/*.json</text><text x="842" y="264">claude_ids.json</text><text x="842" y="282">server.json</text><text x="842" y="300">attachments/</text><text x="842" y="318">meters/</text><text x="842" y="336" opacity=".75">in the project</text>
+<text x="592" y="324" font-weight="600" font-size="13">.claude/board.json</text><text x="592" y="344">mode, title, home session</text><text x="592" y="360" opacity=".75">the pointer</text>
+<text x="32" y="474" font-weight="600" font-size="13">~/.claude/projects/-Users-sela-…-indigo-platform/  (Claude Code's own)</text>
+<text x="32" y="496">&lt;conversation id&gt;.jsonl   one transcript per conversation</text>
+<text x="32" y="516">memory/MEMORY.md + files  shared by every conversation started in the folder</text>
+<text x="32" y="534" opacity=".75">the board never reads memory/</text>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="1.4">
+<path d="M250 101 L318 150" marker-end="url(#a2)"/><path d="M250 177 L318 177" marker-end="url(#a2)"/><path d="M250 253 L318 205" marker-end="url(#a2)"/>
+<path d="M510 160 L578 160" marker-end="url(#a2)"/>
+<path d="M578 200 L512 200" marker-end="url(#a2)"/>
+<path d="M780 120 L828 105" marker-end="url(#a2)"/>
+<path d="M828 135 L782 150" marker-end="url(#a2)"/>
+<path d="M780 230 L828 260" marker-end="url(#a2)"/>
+<path d="M510 335 C 545 335, 560 280, 600 252" marker-end="url(#a2)"/>
+<path d="M135 284 L135 448" stroke-dasharray="4 4" marker-end="url(#a2)"/>
+<path d="M400 448 L400 372" marker-end="url(#a2)"/>
+<path d="M250 282 C 290 300, 300 320, 318 330" marker-end="url(#a2)"/>
+<path d="M680 298 L680 252" stroke-dasharray="4 4" marker-end="url(#a2)"/>
+</g>
+<g font-size="11.5" opacity=".85">
+<text x="520" y="152">writes</text><text x="522" y="214">event stream</text>
+<text x="788" y="102">events</text><text x="786" y="166">your replies</text>
+<text x="788" y="236">only writer</text>
+<text x="520" y="318">turn text</text>
+<text x="142" y="400">Claude Code writes</text><text x="142" y="414">the transcript</text>
+<text x="408" y="414">reads the tail</text><text x="408" y="428">of one transcript</text>
+<text x="258" y="312">turn ends</text>
+<text x="688" y="284">home name</text>
+</g>
+</g>
+</svg>
+<figcaption>The real board, as it runs now. The green box is the one process that writes the data; the dashed box is Claude Code's own folder, which the board only touches through the Stop hook's read of one transcript.</figcaption>
+</figure>
+<!-- /FIG -->
+
+<!-- FIG:messages -->
+<figure class="scroll">
+<svg class="dia" viewBox="0 0 960 620" role="img" aria-label="Sequence: the conversation starts a waiter; the waiter streams from the server; your reply is written through the server, which sends it to the page and the waiter; the waiter exits and Claude Code wakes the conversation; the conversation stamps the reply read and writes its answer through board.py; the server sends both to the page; at turn end the Stop hook posts the turn's text; the conversation starts the waiter again" style="min-width:760px">
+<defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="Inter,sans-serif" font-size="12.5" fill="currentColor">
+<g font-weight="600" font-size="13.5" text-anchor="middle">
+<text x="90" y="24">Your page</text><text x="280" y="24">Board server</text><text x="470" y="24">Waiter process</text><text x="660" y="24">Claude conversation</text><text x="860" y="24">Stop hook</text>
+</g>
+<g font-size="11.5" text-anchor="middle" opacity=".7">
+<text x="90" y="40">board.html</text><text x="280" y="40">one per project</text><text x="470" y="40">board.py wait --session</text><text x="660" y="40">river-board-mgmt, 46404af5</text><text x="860" y="40">board_hooks.py</text>
+</g>
+<g stroke="currentColor" stroke-width="1" stroke-dasharray="3 5" opacity=".45">
+<line x1="90" y1="50" x2="90" y2="610"/><line x1="280" y1="50" x2="280" y2="610"/><line x1="470" y1="50" x2="470" y2="610"/><line x1="660" y1="50" x2="660" y2="610"/><line x1="860" y1="50" x2="860" y2="610"/>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<line x1="660" y1="78" x2="474" y2="78" marker-end="url(#a3)"/>
+<line x1="470" y1="118" x2="284" y2="118" marker-end="url(#a3)"/>
+<line x1="280" y1="152" x2="466" y2="152" marker-end="url(#a3)"/>
+<line x1="280" y1="186" x2="94" y2="186" marker-end="url(#a3)"/>
+<line x1="90" y1="232" x2="276" y2="232" marker-end="url(#a3)" stroke="#00a862" stroke-width="2.5"/>
+<line x1="280" y1="266" x2="94" y2="266" marker-end="url(#a3)"/>
+<line x1="280" y1="266" x2="466" y2="266" marker-end="url(#a3)"/>
+<line x1="470" y1="306" x2="656" y2="306" marker-end="url(#a3)" stroke="#00a862" stroke-width="2.5"/>
+<line x1="660" y1="356" x2="284" y2="356" marker-end="url(#a3)"/>
+<line x1="280" y1="386" x2="94" y2="386" marker-end="url(#a3)"/>
+<line x1="660" y1="436" x2="284" y2="436" marker-end="url(#a3)"/>
+<line x1="280" y1="466" x2="94" y2="466" marker-end="url(#a3)"/>
+<line x1="660" y1="510" x2="856" y2="510" marker-end="url(#a3)"/>
+<line x1="860" y1="540" x2="284" y2="540" marker-end="url(#a3)"/>
+<line x1="660" y1="590" x2="474" y2="590" marker-end="url(#a3)"/>
+</g>
+<text x="566" y="72" text-anchor="middle">1 starts it in the background</text>
+<text x="376" y="112" text-anchor="middle">2 GET /events, role=waiter</text>
+<text x="376" y="146" text-anchor="middle">3 every collection, ping each 10 s</text>
+<text x="186" y="180" text-anchor="middle">4 "listening": river-board-mgmt</text>
+<text x="186" y="226" text-anchor="middle" font-weight="600">5 you reply: POST /api/write</text>
+<text x="186" y="260" text-anchor="middle">6 items changed</text>
+<text x="376" y="260" text-anchor="middle">6 items changed</text>
+<text x="566" y="294" text-anchor="middle" font-weight="600">7 unread reply on its card:</text>
+<text x="566" y="324" text-anchor="middle">prints it and exits; Claude Code</text>
+<text x="566" y="339" text-anchor="middle">wakes the conversation</text>
+<text x="470" y="350" text-anchor="middle">8 board.py update: seenAt (POST /api/write)</text>
+<text x="186" y="380" text-anchor="middle">"Claude has read this"</text>
+<text x="670" y="406" font-size="11.5" opacity=".8">acts: reads, edits, git</text>
+<text x="470" y="430" text-anchor="middle">9 board.py batch: answer, card, talk line (sid)</text>
+<text x="186" y="460" text-anchor="middle">answer and card redrawn</text>
+<text x="760" y="504" text-anchor="middle">10 turn ends</text>
+<text x="570" y="534" text-anchor="middle">11 POST /api/turn: the turn's text, kept as "Full text"</text>
+<text x="566" y="584" text-anchor="middle">12 starts the waiter again</text>
+</g>
+</svg>
+<figcaption>Green arrows are the two hops that carry your words: your reply into the server, and the waiter's exit that wakes the conversation. Every other arrow is the server keeping everyone current, or the conversation writing back.</figcaption>
+</figure>
+<!-- /FIG -->
+
+<!-- FIG:names -->
+<figure>
+<svg class="dia" viewBox="0 0 520 300" role="img" aria-label="At 13:40 UTC two names led to one conversation and the conversation opened for them held none; after the move each name leads to its own conversation">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="IBM Plex Mono,monospace" font-size="12.5" fill="currentColor" stroke="currentColor">
+<text x="0" y="18" stroke="none" font-family="Space Grotesk,sans-serif" font-weight="700" font-size="15">Names → conversations, 12-16 13:40 UTC</text>
+<g fill="none" stroke-width="1.5">
+<rect x="0" y="40" width="170" height="40" rx="6"/><rect x="0" y="100" width="170" height="40" rx="6"/><rect x="0" y="160" width="170" height="40" rx="6"/>
+<rect x="300" y="40" width="220" height="40" rx="6"/><rect x="300" y="100" width="220" height="40" rx="6" stroke-width="3"/><rect x="300" y="160" width="220" height="40" rx="6" stroke-dasharray="5 4"/>
+</g>
+<g stroke="none">
+<text x="12" y="65">indigo-platform</text><text x="12" y="125">genai-ingest</text><text x="12" y="185">river-board-mgmt</text>
+<text x="312" y="58">916275f6</text><text x="312" y="73" font-size="11">Indigo-core PR 28</text>
+<text x="312" y="118">d159aa24</text><text x="312" y="133" font-size="11">Instrumentation framework</text>
+<text x="312" y="178">46404af5</text><text x="312" y="193" font-size="11">River-board mgmt (no name)</text>
+</g>
+<g fill="none" stroke-width="1.6">
+<line x1="170" y1="60" x2="298" y2="60" marker-end="url(#ah)"/>
+<line x1="170" y1="120" x2="298" y2="120" marker-end="url(#ah)"/>
+<line x1="170" y1="180" x2="298" y2="126" marker-end="url(#ah)"/>
+</g>
+<text x="0" y="236" stroke="none" font-family="Inter,sans-serif" font-size="13.5">Two names led to one conversation (thick box), and the</text>
+<text x="0" y="254" stroke="none" font-family="Inter,sans-serif" font-size="13.5">conversation opened for W8 and W9 held none (dashed).</text>
+<text x="0" y="272" stroke="none" font-family="Inter,sans-serif" font-size="13.5">At 13:47 UTC the name moved to 46404af5 by a pasted message.</text>
+<text x="0" y="290" stroke="none" font-family="Inter,sans-serif" font-size="13.5">The page showed none of this.</text>
+</g>
+</svg>
+</figure>
+<!-- /FIG -->
