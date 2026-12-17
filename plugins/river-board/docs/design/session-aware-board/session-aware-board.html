@@ -111,7 +111,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <h1>Session-aware river board</h1>
 <p>Today a card belongs to a session <b>name</b>, and a name belongs to whichever conversation started its waiter last. Nothing on the page shows which conversation that is. The proposal ties each name to one recorded conversation, shows it on every card, and adds move, fork and topic cards.</p>
 <p><b>Your decisions:</b> D1 to D7 below, each with a recommendation. D7 covers your case: conversations that never named themselves all act as <code>indigo-platform</code>. D8, a busy session and new replies, is ruled: C. D9, a conversation with no river-board hook, is ruled: detect it. D10, reconnecting after a restart, is ruled: A.</p>
-<p style="font-size:14px">Design draft, 2026-12-16. Nothing here is built. Facts checked against river-board 0.24.3 and this board's own files.</p>
+<p style="font-size:14px">Design draft, 2026-12-16. Nothing here is built. Facts checked against river-board 0.26.2 and this board's own files.</p>
 </div>
 <figure>
 <svg class="dia" viewBox="0 0 520 300" role="img" aria-label="At 13:40 UTC two names led to one conversation and the conversation opened for them held none; after the move each name leads to its own conversation">
@@ -381,15 +381,17 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <tr><td>A conversation never runs <code>/board</code></td><td>Not on the board; nothing wakes it.</td><td>The same. A conversation joins only when asked.</td><td>-</td></tr>
 <tr><td>The start message is pasted into the wrong conversation</td><td>The name moves without notice; <code>claude_ids.json</code> is overwritten (W8, 13:32 UTC today).</td><td>The session chip shows the conversation's title and id; the move is a <code>moved</code> line on each card.</td><td>D1, D3</td></tr>
 <tr><td>One conversation holds two names</td><td>Works, and is invisible (<code>d159aa24</code> held two names today).</td><td>One chip with both names and a warning; <code>check</code> names it.</td><td>D2</td></tr>
-<tr><td>The owning conversation is closed</td><td>The waiter exits with code 2. Cards say "away", and replies wait.</td><td>The sessions panel shows when it was last seen, and the card offers "Resume" (<code>claude --resume &lt;id&gt;</code>) or "Move".</td><td>D1, D3</td></tr>
+<tr><td>The owning conversation is closed</td><td>Its chips and tab say "not listening" after a minute, and replies wait.</td><td>The sessions panel shows when it was last seen, and the card offers "Resume" (<code>claude --resume &lt;id&gt;</code>) or "Move".</td><td>D1, D3</td></tr>
 <tr><td>A conversation is compacted, or resumed after a restart</td><td>Same id; the waiter starts again; nothing changes.</td><td>The same.</td><td>-</td></tr>
 <tr><td>You fork a conversation</td><td>New id; the name stays with whoever starts its waiter.</td><td>The fork command carries the new name, and the card moves when the fork's waiter connects.</td><td>D4</td></tr>
 <tr><td>A card is about another repo (W9 is cc-plugins, run from indigo-platform)</td><td>It reads the wrong folder's memory.</td><td>The chip shows the folder; fork or start in the right folder and <code>join</code>.</td><td>D6</td></tr>
-<tr><td>A card's owner name is held by no conversation any more</td><td>Replies wait for ever, and <code>check</code> doesn't flag it.</td><td>The sessions panel flags it, and the card offers a move.</td><td>D1, D3</td></tr>
-<tr><td>The owning conversation is busy with a long turn on another card</td><td>Replies on its other cards wait unheard. The waiter wakes a conversation only between turns. Two notes on W8 waited about 5 minutes while this page was written (14:11 to 14:17 UTC).</td><td>The page marks the reply "queued" and the chip shows the session busy. The session listens during its turn and hands long work to an agent, so it stays free to answer.</td><td>D8</td></tr>
+<tr><td>A card's owner name is held by no conversation any more</td><td>"not listening" marks it, and replies wait for ever. Closing its tab archives its cards with that owner kept.</td><td>The sessions panel flags it, and the card offers a move.</td><td>D1, D3</td></tr>
+<tr><td>The owning conversation is busy with a long turn on another card</td><td>Replies on its other cards wait unheard. The waiter wakes a conversation only between turns. Two notes on W8 waited about 5 minutes while this page was written (14:11 to 14:17 UTC).</td><td>The page marks the reply "queued" and every session's chip shows it busy, from the page's <code>isBusy</code> (today it says "not listening" only after ten minutes). The session listens during its turn and hands long work to an agent, so it stays free to answer.</td><td>D8</td></tr>
 <tr><td>A conversation started before the plugin had its hook (0.23.0)</td><td>Its turns never reach the board, so "Full text" stays empty on its cards, and nothing says why. Claude Code registers a plugin's hooks when it starts a conversation's process; <code>/board</code> loads the new skill but not the hook. The <code>testing</code> conversation wrote 47 talk lines with 0 turns kept; <code>/hooks</code> there was empty until a restart (16 Dec).</td><td>The server notices lines but no turn from that conversation, and the chip, the waiter and <code>check</code> say "no river-board hook: restart this conversation" with its <code>claude --resume</code> command.</td><td>D9</td></tr>
 <tr><td>VS Code or the terminal restarts</td><td>Every conversation's waiter is killed with its process. A resumed conversation starts its waiter only after you write to it, so replies wait unheard. The page says "away" only for the home session (16 Dec: <code>river-board-mgmt</code> stayed deaf until asked why).</td><td>A resume hook tells the conversation to start its waiter at its next turn, whatever the message; each session's chip shows "away since &lt;time&gt;: send it any message".</td><td>D10</td></tr>
-<tr><td>A card has a side topic (the pin fix inside W8)</td><td>It lives in the transcript, or becomes another card by hand.</td><td>A topic card under its parent, which can be raised to a card.</td><td>D5</td></tr>
+<tr><td>You close another session's tab</td><td>Its open cards go to the archive with their <code>owner</code> kept, and its waiter ends (code 4). "Bring back" returns a card to the same, now silent, owner.</td><td>The close dialog also offers "Move its open cards to &lt;session&gt;".</td><td>D3</td></tr>
+<tr><td>A conversation works in a subfolder of the board's folder</td><td><code>board.py</code> finds the board by itself (0.26.2). A sibling folder, such as another worktree, still needs <code>join</code>.</td><td>The same; the chip shows the folder.</td><td>D6</td></tr>
+<tr><td>A card has a side topic (the pin fix inside W8)</td><td>It lives in the transcript, or becomes another card by hand. A recurring card's result cards (<code>W57.1</code>) already use <code>parent</code> and <code>sub</code>.</td><td>A topic is a card <code>W9.1</code> with the same fields; the parent lists its topics, and it can be raised to a card.</td><td>D5</td></tr>
 </tbody></table></div>
 </div>
 </section>
@@ -402,7 +404,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <div class="grid2">
 <div>
 <div class="dec"><h3 style="margin-top:0">D1. What identifies a session</h3>
-<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> The name stays the identity. A new <code>sessions</code> record per name holds the conversation id, folder, title, first and last seen, and the ids that held it before. The server writes it when a waiter connects. Cards keep <code>owner</code>.</span></div>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> The name stays the identity. A new <code>sessions</code> record per name holds the conversation id, folder, title, first and last seen, and the ids that held it before. The server writes it when a waiter connects. Cards keep <code>owner</code>. The page's "not listening" mark stays; <code>lastSeen</code> adds since when.</span></div>
 <div class="opt"><b>B</b><span>The conversation id is the identity, and the name only a label. Every <code>owner</code> becomes an id, unreadable on a card, and a fork changes it.</span></div></div>
 
 <div class="dec"><h3 style="margin-top:0">D2. One conversation, several names</h3>
@@ -411,7 +413,8 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 
 <div class="dec"><h3 style="margin-top:0">D3. Move a card to another session</h3>
 <div class="opt"><b>A</b><span><span class="rec">Recommended.</span> "Move to session" on the card's chip. It writes <code>owner</code> and a <code>moved</code> line. The new owner wakes and reads the card's blocks, transcript and saved turns before acting.</span></div>
-<div class="opt"><b>B</b><span>A two-step move: the old owner writes a handoff first. Better context, but it stalls when the old owner isn't running.</span></div></div>
+<div class="opt"><b>B</b><span>A two-step move: the old owner writes a handoff first. Better context, but it stalls when the old owner isn't running.</span></div>
+<p class="note" style="margin:6px 0 0">Closing a session's tab (0.26.1) archives its cards and keeps their owner. With A, the close dialog also offers "Move its open cards to &lt;session&gt;".</p></div>
 </div>
 <div>
 <div class="dec"><h3 style="margin-top:0">D4. Fork a card's work into a new conversation</h3>
@@ -419,11 +422,13 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <div class="opt"><b>B</b><span>Only document the command in the skill.</span></div></div>
 
 <div class="dec"><h3 style="margin-top:0">D5. Topics under a card</h3>
-<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> A topic is a card with a <code>parent</code>, so it has its own items, transcript, pins and owner. It's drawn inside its parent, and "Raise to a card" clears <code>parent</code>.</span></div>
-<div class="opt"><b>B</b><span>A <code>topic</code> field on items and lines: lighter, but no state, blocks or owner of its own.</span></div></div>
+<p class="note" style="margin:0 0 6px">Cards can already carry <code>parent</code> and <code>sub</code> (0.25.0, for a recurring card's result cards <code>W57.1</code>), checked by the server on any card, made with <code>new-card --parent</code>.</p>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> A topic is a card <code>W9.1</code> with <code>parent</code> and <code>sub</code>, drawn as result cards are today, with its own items, transcript, pins and owner. Its "From W9 …" line already leads back. Added: the parent lists its topics, the line for a gone parent stops saying "recurring card", and "Raise to a card" clears both fields and gives the next number. No new field.</span></div>
+<div class="opt"><b>B</b><span>As A, but drawn inside the parent, collapsed, and left out of the card list: tidier, a larger page change.</span></div>
+<div class="opt"><b>C</b><span>A <code>topic</code> field on items and lines: lighter, but no state, blocks or owner of its own.</span></div></div>
 
 <div class="dec"><h3 style="margin-top:0">D6. Folder and memory</h3>
-<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> Record each session's folder and show it on the chip. A card about another repo is run by a conversation started in that repo, which joins this board (<code>board.py join</code> exists today).</span></div>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> Record each session's folder and show it on the chip. A card about another repo is run by a conversation started in that repo, which joins this board (<code>board.py join</code> exists today). A subfolder of the board's folder needs no join since 0.26.2.</span></div>
 <div class="opt"><b>B</b><span>Leave folders unrecorded, as today.</span></div></div>
 
 <div class="dec"><h3 style="margin-top:0">D7. A conversation that runs <code>/board</code> with no name <span class="warn">new</span></h3>
@@ -432,7 +437,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <div class="opt"><b>C</b><span>Name it automatically from its display name or a short id, without asking.</span></div></div>
 
 <div class="dec"><h3 style="margin-top:0">D8. A busy session and new replies <span class="warn">ruled: C</span></h3>
-<p class="note" style="margin:0 0 6px">Today a session has no waiter while it works on a turn. Replies on its cards are stored at once, but reach it together when the turn ends, with no sign on the page.</p>
+<p class="note" style="margin:0 0 6px">Today a session has no waiter while it works on a turn. Replies on its cards are stored at once, but reach it together when the turn ends. The page calls a busy session "not listening" only after ten minutes.</p>
 <div class="opt"><b>A</b><span>Show the queue: the page marks a waiting reply "queued: river-board-mgmt is busy on W9 since 15:00 UTC", and the chip says busy. Delivery still comes at the turn's end.</span></div>
 <div class="opt"><b>B</b><span>A, and listen during the turn: the skill restarts the waiter right after reading a reply, before it starts the work, so a new reply can reach the conversation mid-turn. This depends on Claude Code delivering a background notice mid-turn, which is not verified, so the first build step tests it.</span></div>
 <div class="opt"><b>C</b><span><span class="rec">Selected.</span> B, and hand long work to a sub-agent: the session keeps its own turns short and gives work longer than a few minutes to an agent it starts, so it stays free to answer. The card shows the agent's work as running, and the session reports when the agent is done. The cost is agents and their tokens.</span></div>
@@ -440,11 +445,11 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 
 <div class="dec"><h3 style="margin-top:0">D9. A conversation without the plugin's hook <span class="warn">ruled: detect it</span></h3>
 <p class="note" style="margin:0 0 6px">The Stop hook sends each turn's terminal text to the board for "Full text". Claude Code registers a plugin's hooks when it starts a conversation's process, so a conversation started before the hook shipped has none until a restart, and the hook is silent by design.</p>
-<div class="opt"><b>&#10003;</b><span><span class="rec">Selected.</span> The server notes per conversation when its waiter connects and when a turn arrives. A conversation that wrote talk lines before its previous waiter connected, with no turn since, is marked <code>noHook</code>; the check runs one turn late on purpose, since the waiter starts before its turn's Stop hook runs. The chip, the waiter's first line and <code>check</code> then say "no river-board hook: restart this conversation (<code>claude --resume &lt;id&gt;</code>)". A turn arriving clears it. The board can't load the hook itself.</span></div></div>
+<div class="opt"><b>&#10003;</b><span><span class="rec">Selected.</span> The server notes per conversation when its waiter connects and when a turn arrives. A conversation that wrote talk lines before its previous waiter connected, with no turn since, is marked <code>noHook</code>; the check runs one turn late on purpose, since the waiter starts before its turn's Stop hook runs. The chip and tab (where "not listening" shows), the waiter's first line and <code>check</code> then say "no river-board hook: restart this conversation (<code>claude --resume &lt;id&gt;</code>)". A turn arriving clears it. The board can't load the hook itself.</span></div></div>
 
 <div class="dec"><h3 style="margin-top:0">D10. Reconnecting after a restart <span class="warn">ruled: A</span></h3>
 <p class="note" style="margin:0 0 6px">A restart kills each conversation's waiter, a background task. The skill starts it again only at the end of a turn, and a resumed conversation takes no turn until you write to it.</p>
-<div class="opt"><b>&#10003;</b><span><span class="rec">Selected.</span> A <code>SessionStart</code> hook for <code>resume</code> adds a line to the conversation's context: its board session, and "start the waiter first thing at your next turn, whatever the message, and read what waited". The page shows "away since &lt;time&gt;: send that conversation any message" for every session, not only home. Not verified: whether such a hook can make a conversation act with no message; it is expected to add context only, so one message is still needed. Design only until D1 to D7 are ruled.</span></div></div>
+<div class="opt"><b>&#10003;</b><span><span class="rec">Selected.</span> A <code>SessionStart</code> hook for <code>resume</code> adds a line to the conversation's context: its board session, and "start the waiter first thing at your next turn, whatever the message, and read what waited". The page already marks every session "not listening" (0.26.2); D10 adds since when and the remedy: "send that conversation any message". A conversation whose tab was closed rejoins only if the board still has open cards it owns. Not verified: whether such a hook can make a conversation act with no message; it is expected to add context only, so one message is still needed. Design only until D1 to D7 are ruled.</span></div></div>
 </div>
 </div>
 </div>
@@ -469,8 +474,8 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <div>genai-ingest · Instrumentation framework · away 2 h</div>
 <hr><div class="on">Fork into a new session…</div><div>Resume command for this session</div>
 </div>
-<div class="topic"><span class="chip">topic</span><span>Pin rendering</span><span class="chip">river-board-mgmt</span><span class="btn">Raise to a card</span></div>
-<div class="topic"><span class="chip">topic</span><span>Inline-code colour</span><span class="chip">river-board-mgmt</span><span class="btn">Raise to a card</span></div>
+<div class="topic"><span class="chip">W9.1</span><span>Pin rendering</span><span class="chip">river-board-mgmt</span><span class="btn">Raise to a card</span></div>
+<div class="topic"><span class="chip">W9.2</span><span>Inline-code colour</span><span class="chip">river-board-mgmt</span><span class="btn">Raise to a card</span></div>
 </div>
 </div>
 <figcaption>1. The card's chip names the conversation behind it: title, short id and folder. Its menu moves or forks the card. Topics sit inside the parent card. (D1, D3, D4, D5, D6)</figcaption>
@@ -536,7 +541,7 @@ and take W9 Session-aware board (design).</pre>
 <tr><td><code>firstSeen</code>, <code>lastSeen</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>connect and disconnect</td><td>"away 2 h", "away since &lt;time&gt;" per session, the stale-name flag</td><td>D1, D10</td></tr>
 <tr><td><code>held</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>a different id takes the name</td><td>"was d159aa24 until 13:47 UTC"</td><td>D1, D2</td></tr>
 <tr><td><code>noHook</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>a waiter connects after a turn with lines and no turn sent; cleared when a turn arrives</td><td>chip, waiter, <code>check</code></td><td>D9</td></tr>
-<tr><td><code>parent</code></td><td><code>streams/&lt;id&gt;</code></td><td>page or session</td><td>a topic is opened or raised</td><td>page (nesting), <code>check</code></td><td>D5</td></tr>
+<tr><td><code>parent</code>, <code>sub</code> (exist since 0.25.0)</td><td><code>streams/&lt;id&gt;</code></td><td><code>board.py new-card --parent</code>, page</td><td>a topic is opened; cleared when it is raised</td><td>page (topic list, back line), server check</td><td>D5</td></tr>
 <tr><td><code>kind: "moved"</code></td><td><code>talk</code></td><td>page or session</td><td>a card changes owner</td><td>Chat tab, the new owner's catch-up</td><td>D3</td></tr>
 </tbody></table></div>
 <p class="note"><code>claude_ids.json</code> becomes the <code>sessions</code> collection. The meters keep working from <code>claudeId</code>.</p>
@@ -549,7 +554,7 @@ and take W9 Session-aware board (design).</pre>
 <h2>Build and test</h2>
 <ol class="pass">
 <li>Talk to Roy with this page before building. PR #1 (pin rendering and inline code) is merged, and the Slack message mentions this design.</li>
-<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topics), D8 (queue, listening during a turn, hand-off to agents; it starts with the mid-turn delivery test), D9 (missing-hook detection), D10 (resume hook, away per session). Each updates <code>SKILL.md</code> with its behaviour.</li>
+<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topic list, back line, Raise to a card; the fields exist), D8 (queue, listening during a turn, hand-off to agents; it starts with the mid-turn delivery test), D9 (missing-hook detection), D10 (resume hook; since when and the remedy on the "not listening" mark). Each updates <code>SKILL.md</code> with its behaviour.</li>
 <li>Each comes with server and page tests in <code>tests/test_board.py</code>, and a run on a throwaway board in a scratch folder with two real conversations (<code>claude -n rb-test-a</code>, <code>-n rb-test-b</code>).</li>
 <li>Work in the worktree <code>~/workspace/git/public/cc-plugins-worktrees/session-aware-board</code>, never in the clone the live board runs from.</li>
 </ol>
