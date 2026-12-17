@@ -111,8 +111,8 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <h1>Session-aware river board</h1>
 <p>Today a card belongs to a session <b>name</b>, and a name belongs to whichever conversation started its waiter last. Nothing on the page shows which conversation that is. The proposal ties each name to one recorded conversation, shows it on every card, and adds move, fork and topic cards.</p>
 <p><b>Your decisions:</b> D1 to D7 below, each with a recommendation. D7 covers your case: conversations that never named themselves all act as <code>indigo-platform</code>. D8, a busy session and new replies, is ruled: C. D9, a conversation with no river-board hook, is ruled: detect it. D10, reconnecting after a restart, is ruled: A.</p>
-<p><b>New, D11 to D15:</b> how a conversation finds its board wherever its shell goes, a machine registry of boards and sessions, one server per board or one for the machine, plugin updates that reach running conversations, and a waiter that says which board it listens to. They come from six lost connections on 16 and 17 Dec, traced under <a href="#lost" style="color:#04140b">How sessions lost the board</a>.</p>
-<p style="font-size:14px">Design draft, 2026-12-16; lifecycle and D11 to D15 added 2026-12-17. Nothing here is built. Facts checked against river-board 0.26.2 and this board's own files.</p>
+<p><b>New, D11 to D17:</b> how a conversation finds its board wherever its shell goes, a machine registry of boards and sessions, one server per board or one for the machine, plugin updates that reach running conversations through river-board's own code record, a waiter that says which board it listens to, and effort boards beside the main one. They come from six lost connections on 16 and 17 Dec, traced under <a href="#lost" style="color:#04140b">How sessions lost the board</a>.</p>
+<p style="font-size:14px">Design draft, 2026-12-16; lifecycle and D11 to D17 added 2026-12-17. Nothing here is built. Facts checked against river-board 0.26.2 and this board's own files.</p>
 </div>
 <figure>
 <svg class="dia" viewBox="0 0 520 300" role="img" aria-label="At 13:40 UTC two names led to one conversation and the conversation opened for them held none; after the move each name leads to its own conversation">
@@ -145,7 +145,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </header>
 
 <nav id="toc" aria-label="Sections"><b>Sections</b>
-<a href="#top">Overview</a><a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#lost">How sessions lost the board</a><a href="#lifecycle">Lifecycle end to end</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D15</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
+<a href="#top">Overview</a><a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#lost">How sessions lost the board</a><a href="#lifecycle">Lifecycle end to end</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D17</a><a href="#costs">Costs and limits</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
 </nav>
 
 <section class="band" id="today">
@@ -406,17 +406,17 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <section class="band" id="lifecycle">
 <div class="wrap">
 <h2>Lifecycle, end to end</h2>
-<p>One board per project folder (here <code>indigo-platform/.claude/board</code>). Every conversation you ask to join is a session of it, bound by its conversation id, wherever its shell goes. Each stage: today (0.26.2), what failed, and the decision that changes it.</p>
+<p>One board per project folder (here <code>indigo-platform/.claude/board</code>), and one per effort under it if you want one (D17). Every conversation you ask to join is a session of it, bound by its conversation id, wherever its shell goes. Each stage: today (0.26.2), what failed, and the decision that changes it.</p>
 <div class="tbl"><table class="stack">
 <thead><tr><th>Stage</th><th>Today</th><th>Failed</th><th>Proposed</th><th>Decision</th></tr></thead>
 <tbody>
-<tr><td>1. Open a board</td><td><code>/board</code> in a folder writes <code>.claude/board.json</code> (<code>mode: local</code>) and starts the server, which lists the board in <code>~/.claude/river-board/boards/</code></td><td>A board was also made as a side effect, by 0.24.1's <code>wait</code> in a worktree</td><td>Only "Open a board" makes one (0.26.2 already refuses elsewhere)</td><td>D15</td></tr>
-<tr><td>2. Server</td><td>One per board, started by any <code>board.py</code>, ends after 30 min with no page and no waiter, replaced by a newer <code>board.py</code></td><td>-</td><td>Kept, one per board</td><td>D13</td></tr>
+<tr><td>1. Open a board</td><td><code>/board</code> in a folder writes <code>.claude/board.json</code> (<code>mode: local</code>) and starts the server, which lists the board in <code>~/.claude/river-board/boards/</code></td><td>A board was also made as a side effect, by 0.24.1's <code>wait</code> in a worktree</td><td>Only "Open a board" makes one (0.26.2 already refuses elsewhere); effort boards under the main board's folder</td><td>D15, D17</td></tr>
+<tr><td>2. Server</td><td>One per board, started by any <code>board.py</code>, ends after 30 min with no page and no waiter, replaced by a newer <code>board.py</code></td><td>-</td><td>Kept, one per board; all listed, upgraded and stopped from one command</td><td>D13, D16</td></tr>
 <tr><td>3. A conversation joins</td><td><code>/board</code> or "work on the board as X" starts <code>wait --session X</code>; the server records name → conversation id in <code>claude_ids.json</code></td><td>The wrong conversation took a name; an unnamed one claimed the home name</td><td>A <code>sessions</code> record per name on the board, and a binding per conversation on the machine</td><td>D1, D2, D7, D11</td></tr>
 <tr><td>4. Binding: where a command goes</td><td>The shell's folder, or its nearest parent with a pointer; <code>join</code> for other folders</td><td>The shell's folder drifted into a worktree</td><td>The conversation id decides; the folder only for a conversation not yet bound</td><td>D11</td></tr>
 <tr><td>5. Listening</td><td>A background waiter, ended at every wake, started again at the turn's end; exit 2 (session gone), 3 (name held), 4 (tab closed)</td><td>Waiter on the wrong board; waiter killed by a reload or a restart; nothing told the conversation</td><td>The waiter names its board, and leaves an empty board at once</td><td>D15, D8, D10</td></tr>
 <tr><td>6. Hooks</td><td>The Stop hook sends each turn's text. It is registered at process start from <code>${CLAUDE_PLUGIN_ROOT}</code>, and finds the board from <code>CLAUDE_PROJECT_DIR</code> or <code>cwd</code></td><td>No hook in an old process; a conversation started in a worktree sends no turns</td><td>Detect a missing hook; the hook finds the board by binding</td><td>D9, D11</td></tr>
-<tr><td>7. Plugin update</td><td>A new version folder in the cache; running conversations keep the old one until a restart or <code>/reload-plugins</code></td><td>Old code ran for a day after the newer server was up; a reload ended a waiter</td><td>Run the newest installed code through a stable entry point; mark sessions whose hooks are too old</td><td>D14</td></tr>
+<tr><td>7. Plugin update</td><td>A new version folder in the cache; running conversations keep the old one until a restart or <code>/reload-plugins</code></td><td>Old code ran for a day after the newer server was up; a reload ended a waiter</td><td>river-board's own code record and a launcher outside the cache; a notice to re-read the skill</td><td>D14</td></tr>
 <tr><td>8. Restart or resume</td><td>Waiters die with the process; a resumed conversation listens only after its next message</td><td>Deaf until asked</td><td>A resume hook; "not listening since" with the remedy</td><td>D10</td></tr>
 <tr><td>9. Cards move between sessions</td><td>Only by a plain <code>owner</code> write</td><td>-</td><td>Move, fork, topics</td><td>D3, D4, D5</td></tr>
 <tr><td>10. Leave or end</td><td>Closing a tab archives the cards and ends the waiter (exit 4); a closed conversation leaves its name behind</td><td>A gone conversation's name lingers</td><td>Closing a tab or <code>board.py leave</code> removes the binding; how long a gone conversation's binding stays is an open question</td><td>D11</td></tr>
@@ -509,7 +509,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </div>
 </div>
 
-<h3 id="lifecycle-decisions">Lifecycle decisions: D11 to D15 <span class="warn">new</span></h3>
+<h3 id="lifecycle-decisions">Lifecycle decisions: D11 to D17 <span class="warn">new</span></h3>
 <div class="grid2">
 <div>
 <div class="dec"><h3 style="margin-top:0">D11. How a conversation finds its board (binding)</h3>
@@ -531,17 +531,54 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <p class="note" style="margin:6px 0 0">None of the six cases came from the number of servers. They came from binding by folder, old code in running conversations, and lost waiters. B fixes none of these, so A, unless boards must share cards.</p></div>
 
 <div class="dec"><h3 style="margin-top:0">D14. Plugin updates and running conversations</h3>
-<p class="note" style="margin:0 0 6px"><code>claude plugin update</code> installs a new version folder and says "Restart to apply changes" (17 Dec: 0.24.1 to 0.26.2, both folders kept). A running conversation keeps its old folder for <code>board.py</code> and its hooks. The board can't restart or reload a conversation, and Claude Code offers no way for another process to do it.</p>
-<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> A stable entry point and a version mark. From this version on, <code>board.py</code> and <code>board_hooks.py</code> first look up the newest installed river-board (<code>installPath</code> in <code>~/.claude/plugins/installed_plugins.json</code>, or <code>RIVER_BOARD_CODE</code> for a development clone like this board's), and hand over to it when it is newer. After an update, a running conversation's commands, waiter and Stop hook run the new code with no restart and no reload. Only a hook event the old version didn't register (D10's <code>SessionStart</code>) needs a restart. The Stop hook sends the version it was registered from, and the chip marks a session whose hooks are too old, with <code>claude --resume &lt;id&gt;</code>. Conversations on a version from before this change still need one restart.</span></div>
-<div class="opt"><b>B</b><span>Refuse older clients (409, "run /reload-plugins"). This forces the update, but stops a conversation mid-work, and a reload has ended a waiter before.</span></div>
-<div class="opt"><b>C</b><span>Warn only: the waiter and <code>check</code> print "board.py 0.24.1 is older than the server's 0.26.2: run /reload-plugins, then /board".</span></div></div>
+<p class="note" style="margin:0 0 6px"><code>claude plugin update</code> installs a new version folder and says "Restart to apply changes" (17 Dec: 0.24.1 to 0.26.2, both folders kept). A running conversation keeps its old folder for <code>board.py</code> and its hooks. The board can't restart or reload a conversation. But a conversation doesn't keep <code>board.py</code> loaded: every command, waiter and hook run is a new process, so what a run executes can change between two runs.</p>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> river-board keeps its own record of its code, and every run starts from one launcher.
+<ul style="margin:6px 0 0;padding-left:1.1em">
+<li><b>Record:</b> <code>~/.claude/river-board/code.json</code> holds the version and folder of the newest river-board code seen on this machine. river-board writes it itself and never reads Claude Code's files for it. Every run writes itself there when it is newer, or when the recorded folder is gone. Claude Code gives a plugin no install or update hook, so the record learns of a new version at its first run: a new conversation's <code>SessionStart</code> hook, any command from a conversation that loaded it, or <code>board.py install</code>, run once after <code>claude plugin update</code>.</li>
+<li><b>Development:</b> <code>board.py install --from &lt;clone&gt;</code> records a clone as the code, as this board runs from the fork's clone today.</li>
+<li><b>Launcher:</b> <code>~/.claude/river-board/bin/board.py</code>, a few lines that read the record and run that version with the same arguments. The skill runs it when it exists. It lives outside the plugin cache, so it doesn't depend on Claude Code keeping old version folders.</li>
+<li><b>Hooks:</b> the hook file named by <code>${CLAUDE_PLUGIN_ROOT}</code> reads the record and hands over to the newest <code>board_hooks.py</code>. If the record can't be read, the run uses its own version.</li>
+<li><b>Skill text:</b> each command passes the version its skill came from. When the launcher runs a newer one it prints "river-board 0.26.2 → 0.27.0: read &lt;folder&gt;/SKILL.md before going on".</li>
+<li><b>Visible:</b> every hand-over prints both versions; <code>check</code> and <code>board.py servers</code> show the version in use.</li>
+<li><b>Rollback:</b> <code>board.py install --from &lt;older folder&gt;</code>; every conversation follows at its next command.</li>
+<li><b>Still a restart:</b> a new kind of hook (D10's <code>SessionStart</code>), shown on the chip from the version the Stop hook was registered from; and one last restart for conversations older than D14.</li>
+</ul></span></div>
+<div class="opt"><b>B</b><span>Read Claude Code's <code>installed_plugins.json</code> instead of an own record. No install step, but tied to an internal file whose format may change, and to old cache folders staying.</span></div>
+<div class="opt"><b>C</b><span>Refuse older clients (409, "run /reload-plugins"). This forces the update, but stops a conversation mid-work, and a reload has ended a waiter before.</span></div>
+<div class="opt"><b>D</b><span>Warn only: the waiter and <code>check</code> print "board.py 0.24.1 is older than the server's 0.26.2: run /reload-plugins, then /board".</span></div></div>
 
 <div class="dec"><h3 style="margin-top:0">D15. A waiter that listens to the wrong board</h3>
 <p class="note" style="margin:0 0 6px">Today the page marks the session "not listening", but the conversation believes it waits and says nothing.</p>
-<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> The waiter names its board: "Listening on indigo-platform (…/indigo-platform) as llm-evalutors, 3 open cards". A conversation reads a waiter's output only when it ends, so a waiter whose board has no cards at all ends at once with "this board has no cards: is it the right one?", and the conversation hears it in the same turn. Only "Open a board" writes a <code>board.json</code> or starts a server in a folder without one (0.26.2 holds this; A keeps it as a rule with a test).</span></div>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> The waiter names its board: "Listening on indigo-platform (…/indigo-platform) as llm-evalutors, 3 open cards". A conversation reads a waiter's output only when it ends, so a waiter whose board has no cards at all ends at once with "this board has no cards: is it the right one?", and the conversation hears it in the same turn. The board's home session, which just opened it, is exempt. Only "Open a board" writes a <code>board.json</code> or starts a server in a folder without one (0.26.2 holds this; A keeps it as a rule with a test).</span></div>
 <div class="opt"><b>B</b><span>As 0.26.2: the refusal without a board, nothing more.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D16. Several boards at once: the main board and effort boards</h3>
+<p class="note" style="margin:0 0 6px">Effort work may want its own board beside the main one, each with its own server. Today <code>board.py boards</code> lists boards with running yes or no, and nothing upgrades or stops them together.</p>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> One registry of boards and servers, each board isolated, and the main board links to the others. Each registry entry gains port, pid, version, state and last start (no token). <code>board.py servers</code> lists every board with its server, version, and the sessions bound and listening; <code>--upgrade</code> replaces every running server older than the record, and <code>--stop &lt;board&gt;</code> stops one. The launcher serves every board, and the binding (D11) decides which one a command reaches. The main board's header lists the other boards, with their open asks and a link to each page. No card is copied. <code>board.py open --effort &lt;slug&gt;</code> makes an effort board, and a conversation joins it with <code>/board</code> naming it.</span></div>
+<div class="opt"><b>B</b><span>As A, and the main board shows one summary card per effort board (state, open asks, last update), kept current from that board's server. One page to watch, more to build.</span></div>
+<div class="opt"><b>C</b><span>As today: <code>board.py boards</code> only.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D17. Where an effort board's data lives</h3>
+<p class="note" style="margin:0 0 6px"><code>effort_workspace.sh remove</code> refuses ("BLOCKED") while the effort folder holds anything but worktrees and links, or a worktree holds ignored files. A board kept there blocks the removal; a board inside a worktree is lost when that worktree is removed by hand.</p>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> Under the main board's folder: <code>indigo-platform/.claude/boards/&lt;slug&gt;/</code>, git-ignored as <code>.claude/</code> is. It's a board folder like any other. The effort's conversations reach it by binding (D11), so the effort folder holds nothing of the board, and removing the effort folder isn't affected. The board outlives the effort; you archive it with <code>board.py snapshot</code>, then delete the folder.</span></div>
+<div class="opt"><b>B</b><span>In the effort folder, <code>indigo-worktrees/&lt;slug&gt;/.claude/</code>: next to the work, but it blocks the workspace removal and goes with it.</span></div>
+<div class="opt"><b>C</b><span>Under <code>~/.claude/river-board/boards/&lt;id&gt;/</code>: machine-wide and away from the project, so the project folder no longer shows its boards.</span></div></div>
 </div>
 </div>
+<h3 id="costs">Costs of the recommended options, and how each is limited</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Cost</th><th>From</th><th>Limited by</th><th>Decision</th></tr></thead>
+<tbody>
+<tr><td>New code runs under old skill text</td><td>the hand-over</td><td>a one-line notice to re-read <code>SKILL.md</code>, and the skill's rule to do so</td><td>D14</td></tr>
+<tr><td>Which code runs isn't the path you see</td><td>the launcher</td><td>both versions printed on every hand-over; <code>check</code> and <code>servers</code> show the version in use</td><td>D14, D16</td></tr>
+<tr><td>A new version is unknown until something of it runs</td><td>no install hook in Claude Code</td><td>a new conversation's <code>SessionStart</code> hook; <code>board.py install</code> after an update</td><td>D14</td></tr>
+<tr><td>Claude Code changes its plugin files or prunes old version folders</td><td>-</td><td>river-board's own record; the launcher outside the cache</td><td>D14</td></tr>
+<tr><td>A bad release reaches every conversation at once</td><td>the launcher</td><td><code>board.py install --from &lt;older folder&gt;</code> rolls all back at their next command</td><td>D14</td></tr>
+<tr><td>Empty-board exit on a board just opened</td><td>D15</td><td>the home session is exempt</td><td>D15</td></tr>
+<tr><td>Bindings outlive their conversations</td><td>D11</td><td>removed on tab close and <code>leave</code>; expiry is an open question</td><td>D11</td></tr>
+<tr><td>More servers running</td><td>D16</td><td>each ends after 30 minutes idle, as today; <code>servers --stop</code></td><td>D16</td></tr>
+<tr><td>An effort board outlives its effort</td><td>D17</td><td>snapshot, then delete, by you; <code>servers</code> shows boards with no open card</td><td>D17</td></tr>
+</tbody></table></div>
 </div>
 </section>
 
@@ -633,6 +670,8 @@ and take W9 Session-aware board (design).</pre>
 <tr><td><code>noHook</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>a waiter connects after a turn with lines and no turn sent; cleared when a turn arrives</td><td>chip, waiter, <code>check</code></td><td>D9</td></tr>
 <tr><td><code>parent</code>, <code>sub</code> (exist since 0.25.0)</td><td><code>streams/&lt;id&gt;</code></td><td><code>board.py new-card --parent</code>, page</td><td>a topic is opened; cleared when it is raised</td><td>page (topic list, back line), server check</td><td>D5</td></tr>
 <tr><td><code>board</code>, <code>session</code>, <code>folder</code>, <code>version</code>, <code>firstSeen</code>, <code>lastSeen</code></td><td><code>~/.claude/river-board/sessions/&lt;claude id&gt;.json</code></td><td>server</td><td>a waiter connects; removed when its tab is closed or on <code>board.py leave</code></td><td><code>board.py</code> and both hooks, to find the board; <code>board.py boards</code></td><td>D11, D12</td></tr>
+<tr><td><code>version</code>, <code>folder</code>, <code>seen</code></td><td><code>~/.claude/river-board/code.json</code></td><td>every river-board run, <code>board.py install</code></td><td>a newer version runs, or the recorded folder is gone</td><td>the launcher <code>~/.claude/river-board/bin/board.py</code> and the hook files</td><td>D14</td></tr>
+<tr><td><code>port</code>, <code>pid</code>, <code>version</code>, <code>state</code></td><td><code>~/.claude/river-board/boards/&lt;hash&gt;.json</code> (exists; fields added)</td><td>server</td><td>start and stop</td><td><code>board.py servers</code>, the main board's header</td><td>D16</td></tr>
 <tr><td><code>hookVersion</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server, from the Stop hook's turn</td><td>each turn</td><td>chip: "hooks older than needed: restart"</td><td>D14</td></tr>
 <tr><td><code>kind: "moved"</code></td><td><code>talk</code></td><td>page or session</td><td>a card changes owner</td><td>Chat tab, the new owner's catch-up</td><td>D3</td></tr>
 </tbody></table></div>
@@ -646,8 +685,8 @@ and take W9 Session-aware board (design).</pre>
 <h2>Build and test</h2>
 <ol class="pass">
 <li>Talk to Roy with this page before building. PR #1 (pin rendering and inline code) is merged, and the Slack message mentions this design.</li>
-<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topic list, back line, Raise to a card; the fields exist), D8 (queue, listening during a turn, hand-off to agents; it starts with the mid-turn delivery test), D9 (missing-hook detection), D10 (resume hook; since when and the remedy on the "not listening" mark), D11+D12+D15 (registry <code>sessions/</code>, binding lookup in <code>board.py</code> and the hooks, <code>bind</code> and <code>leave</code>, the waiter's first line and empty-board exit), D14 (stable entry point, hook version mark). Each updates <code>SKILL.md</code> with its behaviour.</li>
-<li>Order: D14 first, so every later change reaches running conversations without a restart; then D11+D12+D15; then D1+D2+D7. A conversation on a version from before D14 needs one last restart.</li>
+<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topic list, back line, Raise to a card; the fields exist), D8 (queue, listening during a turn, hand-off to agents; it starts with the mid-turn delivery test), D9 (missing-hook detection), D10 (resume hook; since when and the remedy on the "not listening" mark), D11+D12+D15 (registry <code>sessions/</code>, binding lookup in <code>board.py</code> and the hooks, <code>bind</code> and <code>leave</code>, the waiter's first line and empty-board exit), D14 (code record, launcher, <code>install</code>, skill notice, hook version mark), D16+D17 (<code>servers</code>, effort boards under the main board's folder, links in the header). Each updates <code>SKILL.md</code> with its behaviour.</li>
+<li>Order: D14 first, so every later change reaches running conversations without a restart; then D11+D12+D15; then D16+D17; then D1+D2+D7. A conversation on a version from before D14 needs one last restart.</li>
 <li>D11 is tested with the 17 Dec case: a conversation that <code>cd</code>s into a sibling worktree between its write and its <code>wait</code> must still reach its board.</li>
 <li>Each comes with server and page tests in <code>tests/test_board.py</code>, and a run on a throwaway board in a scratch folder with two real conversations (<code>claude -n rb-test-a</code>, <code>-n rb-test-b</code>).</li>
 <li>Work in the worktree <code>~/workspace/git/public/cc-plugins-worktrees/session-aware-board</code>, never in the clone the live board runs from.</li>
@@ -662,6 +701,8 @@ and take W9 Session-aware board (design).</pre>
 <li>Does Roy want this upstream, or as a fork-only feature?</li>
 <li>Does <code>/reload-plugins</code> always end a conversation's background tasks, or was 16 Dec a one-off? Seen once, not reproduced.</li>
 <li>Does a <code>SessionStart</code> hook receive <code>source: resume</code> and the session id, as Claude Code's documentation says? Not tested here; D10 depends on it. The Stop hook's <code>session_id</code>, which D11 uses, is read by today's hook.</li>
+<li>Does Claude Code prune old plugin version folders? It kept 0.24.1 after the update on 17 Dec. D14's launcher doesn't depend on it.</li>
+<li>Claude Code has no install or update hook for plugins (checked in <code>claude plugin --help</code> and in the installed plugins' hooks only). If one appears, D14's record can be written at install too.</li>
 </ol>
 </div>
 </div>
