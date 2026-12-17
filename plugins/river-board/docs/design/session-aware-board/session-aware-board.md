@@ -86,7 +86,8 @@ drift without a sign to the conversation.
 ## Model
 
 ```
-board (one per project folder, e.g. indigo-platform/.claude/board, or one per effort under it, D17)
+instance (live, or a test instance, D18)
+  └── board (one per project folder the person picks, e.g. indigo-platform/.claude/board, D17)
   └── session (one Claude conversation: id, name, folder, title), bound to the board by its conversation id
         └── card (owner = session name)
               └── topic card (parent = card id), can be raised to a top-level card
@@ -102,9 +103,9 @@ Each stage: what happens today (0.26.2), what failed, and the decision that chan
 
 | Stage | Today | Failed | Proposed | Decision |
 |---|---|---|---|---|
-| 1. Open a board | `/board` in a folder writes `.claude/board.json` (`mode: local`) and starts the server; the server lists the board in `~/.claude/river-board/boards/` | A board was also made as a side effect, by 0.24.1's `wait` in a worktree | Only "Open a board" makes one (0.26.2 already refuses elsewhere); effort boards under the main board's folder | D15, D17 |
+| 1. Open a board | `/board` in a folder writes `.claude/board.json` (`mode: local`) and starts the server; the server lists the board in `~/.claude/river-board/boards/` | A board was also made as a side effect, by 0.24.1's `wait` in a worktree | Only "Open a board" makes one (0.26.2 already refuses elsewhere), only in a project folder the person picks, in one instance | D15, D17, D18 |
 | 2. Server | One per board, started by any `board.py`, ends after 30 min with no page and no waiter, replaced by a newer `board.py` | - | Kept, one per board; all listed, upgraded and stopped from one command | D13, D16 |
-| 3. A conversation joins | `/board` or "work on the board as X" starts `wait --session X`; the server records name to Claude id in `claude_ids.json` | Wrong conversation took a name; an unnamed one claimed the home name | The server records a `sessions` document per name and the binding per conversation | D1, D2, D7, D11 |
+| 3. A conversation joins | `/board` or "work on the board as X" starts `wait --session X`; the server records name to Claude id in `claude_ids.json` | Wrong conversation took a name; an unnamed one claimed the home name | The server records a `sessions` document per name and the binding per conversation in its instance, chosen once at join | D1, D2, D7, D11, D18 |
 | 4. Binding: where a command goes | The folder the shell is in, or its nearest parent with a pointer; `join` for other folders | The shell's folder drifted into a worktree | The conversation's id decides; the folder only for a conversation not yet bound | D11 |
 | 5. Listening | A background waiter, ended at every wake, started again at the turn's end; exit 2 (session gone), 3 (name held), 4 (tab closed) | Waiter on the wrong board; waiter killed by reload or restart; nothing told the conversation | The waiter names its board and refuses one it is not bound to | D15, D8, D10 |
 | 6. Hooks | Stop hook sends each turn's text; registered at process start, from `${CLAUDE_PLUGIN_ROOT}`; finds the board from `CLAUDE_PROJECT_DIR` or `cwd` | No hook in an old process; a conversation started in a worktree sends no turns | Detect a missing hook; the hook finds the board by binding | D9, D11 |
@@ -252,7 +253,8 @@ the conversation's id: `CLAUDE_CODE_SESSION_ID` in every shell command (the wait
 in every hook's input.
 
 - **A. Bind by conversation id.** When a waiter connects, the server writes the binding to the machine registry,
-  `~/.claude/river-board/sessions/<claude id>.json`: board folder, session name, first and last seen (D12). Every
+  `<instance>/sessions/<claude id>.json` (the instance folder, D18: `~/.claude/river-board/live/` for the live
+  board): board folder, session name, first and last seen (D12). Every
   `board.py` command and both hooks look up their conversation's id there first, and use the current folder only
   for a conversation with no binding (its first `/board`). A bound conversation reaches its board from any folder
   or worktree, with no pointer files outside the board's folder and no `--project`.
@@ -305,7 +307,7 @@ conversation, and Claude Code offers no way for another process to do it. A conv
 loaded: every command, waiter and hook run is a new process, so what a run executes can change between two runs.
 
 - **A. river-board keeps its own record of its code, and every run starts from one launcher.**
-  - Record: `~/.claude/river-board/code.json`, the version and folder of the newest river-board code seen on this
+  - Record: `<instance>/code.json`, the version and folder of the newest river-board code seen on this
     machine, and the versions seen before. river-board writes it itself and never reads Claude Code's files for it:
     every `board.py`, hook and server run checks it at start and writes itself when its own version is newer or the
     recorded folder is gone. Claude Code gives a plugin no install or update hook (none in `claude plugin --help`,
@@ -314,7 +316,7 @@ loaded: every command, waiter and hook run is a new process, so what a run execu
     which the person runs once after `claude plugin update` (the README's update note says so).
   - Development: `board.py install --from <clone>` records a clone as the code, as this board runs from the fork's
     clone today; `board.py install` from an installed version goes back to it.
-  - Launcher: `~/.claude/river-board/bin/board.py`, a few lines that read the record and run that version's
+  - Launcher: `<instance>/bin/board.py`, a few lines that read the record and run that version's
     `board.py` with the same arguments. Every run writes or refreshes it. The skill says: run the launcher when it
     exists, else `<this skill's folder>/board.py`. It lives outside the plugin cache, so it does not depend on Claude
     Code keeping old version folders.
@@ -348,40 +350,69 @@ Today the page marks the session "not listening", but the conversation believes 
   `board.json` or starts a server in a folder without one (0.26.2 holds this; A keeps it as a rule with a test).
 - B. As 0.26.2: the refusal without a board, nothing more.
 
-### D16. Several boards at once: the main board and effort boards
+### D16. Several boards at once: the live board and test boards
 
-Effort work may want its own board beside the main one, each with its server. Today any folder with a pointer gets a
-server; `board.py boards` lists the boards with running yes or no, and nothing upgrades or stops them together.
+Upgrading river-board itself needs one or more test boards running code under test beside the live board, as W9's
+test rule does today with `RIVER_BOARD_HOME=<scratch>/rb-home`. Today `board.py boards` lists boards with running yes
+or no, and nothing upgrades or stops them together.
 
-- **A. One registry of boards and servers; each board isolated; the main board links to the others.**
+- **A. Each test board belongs to its own instance (D18)**, with its own code record, servers and bindings, so code
+  under test never reaches a live conversation and live code never runs a test.
   - Each board's registry entry (`boards/`, D12) gains port, pid, version, state (running or stopped when idle) and
     last start. No token: it stays in the board's folder.
-  - `board.py servers` lists every board: server state, version, sessions bound and listening. `--upgrade` replaces
-    every running server older than the record (D14); `--stop <board>` stops one.
-  - The launcher (D14) serves every board; which board a command reaches comes from the binding (D11).
-  - The main board's header lists the other boards with each one's open asks and a link to its page, read from the
-    registry and each server's ping. No card is copied between boards.
-  - `board.py open --effort <slug>` makes an effort board (D17 says where), and a conversation joins it with
-    `/board` naming it, which binds it there.
-- B. As A, and the main board shows one summary card per effort board (state, open asks, last update), kept current
-  from that board's server. One page to watch, more to build.
-- C. As today: `board.py boards` only.
+  - `board.py servers` lists the instance's boards: server state, version, sessions bound and listening.
+    `--upgrade` replaces every running server older than the instance's code record (D14); `--stop <board>` stops
+    one. `board.py instances` lists the instances and their code versions.
+  - No links between boards, and no card is copied.
+- B. Test boards in the live instance, told apart by folder. One code record for both: a test runs the live code, or
+  a test install switches every live conversation to code under test. Not recommended.
+- C. As today: `board.py boards` only, and `RIVER_BOARD_HOME` by hand.
 
-### D17. Where an effort board's data lives
+### D17. Where a board lives
 
-`effort_workspace.sh remove` refuses ("BLOCKED") while the effort folder holds anything but worktrees and links, or a
-worktree holds ignored files. A board kept in the effort folder blocks the removal until it is moved; a board inside
-a worktree is lost when that worktree is removed by hand.
+- **A. Only in a project folder the person picks** (here `indigo-platform`), never in a worktree or an effort folder.
+  A conversation that works in worktrees stays bound to the project's board (D11); its effort is a card there, with
+  topic cards under it (D5). Test boards live in scratch project folders of their own instance. A project folder
+  belongs to one instance: its `board.json` records the instance, and a run from another instance refuses, so two
+  servers never share one `.claude/board/server.json`.
+- B. A board per effort under the project folder, `<project>/.claude/boards/<slug>/`. Not needed once binding exists.
+- C. A board in the effort folder. It blocks `effort_workspace.sh remove`, which refuses ("BLOCKED") while the effort
+  folder holds anything but worktrees and links, and goes with it.
 
-- **A. Under the main board's folder: `<main>/.claude/boards/<slug>/`** (here `indigo-platform/.claude/boards/<slug>/`,
-  git-ignored as `.claude/` is). It is a board folder like any other, with its pointer and `.claude/board/` inside.
-  The effort's conversations reach it by binding (D11), so the effort folder holds nothing of the board and its
-  removal is unaffected. The board outlives the effort; the person archives it with `board.py snapshot`, then
-  deletes the folder.
-- B. In the effort folder, `indigo-worktrees/<slug>/.claude/`: next to the work, but it blocks the workspace removal
-  and goes with it.
-- C. Under `~/.claude/river-board/boards/<id>/`: machine-wide, away from the project; the project folder no longer
-  shows its boards.
+### D18. Instances: the live board and test boards
+
+Today the machine has one bookkeeping folder, `~/.claude/river-board/` (only `boards/`), which `RIVER_BOARD_HOME`
+replaces (`board_server.py` `registry_dir`); the tests set it (`tests/test_board.py`).
+
+- **A. Named instances.**
+  - An instance is the folder `${RIVER_BOARD_HOME:-~/.claude/river-board}/${RIVER_BOARD_NAME:-live}/`. It holds the
+    instance's `code.json`, `bin/board.py`, `boards/` and `sessions/`. The live instance is
+    `~/.claude/river-board/live/`. Every registry path in D11-D17 is inside the instance folder.
+  - A conversation picks its instance once, when it joins; then its binding decides (D11). Commands and hooks find
+    the binding by the conversation id in `<home>/*/sessions/<id>.json`, so the instance needs no variable in the
+    conversation's environment, and the Stop hook, which sees only that environment, follows the binding too. A
+    conversation is bound in one instance at a time: binding in another removes the old binding.
+  - `RIVER_BOARD_HOME` is needed only for an instance outside the default home, set when the conversation starts.
+    `RIVER_BOARD_NAME` set at start makes that instance the conversation's default for its first join.
+  - How the person names the instance when joining:
+    - **a. An argument of today's command: `/river-board:board instance w9-test`** (`board.py --instance w9-test`).
+      No new files, works at once, nothing to restart. Recommended.
+    - b. `board.py instance new w9-test` writes a personal skill `~/.claude/skills/w9-test-board/`, giving
+      `/w9-test-board`. Outside the `river-board:` names; whether a skill added mid-conversation is seen without a
+      restart is not verified.
+    - c. `/river-board:w9-test-board`: a skill folder written into the plugin's installed folder, which belongs to
+      Claude Code and is replaced at every update. Not recommended.
+  - Code under test: the instance's `code.json` points at the worktree (`board.py --instance w9-test install --from
+    <worktree>`). The installed plugin's hook files hand over to it (D14), and the waiter prints "read
+    <worktree>/plugins/river-board/skills/board/SKILL.md", so a test conversation needs no `--plugin-dir`.
+  - Telling them apart: the waiter's first line names the instance; the page header shows a badge for any instance
+    but `live`; Explain's child process receives `RIVER_BOARD_NAME` (`board_explain.py` passes only listed
+    `RIVER_BOARD_*` variables).
+  - Change to today: `RIVER_BOARD_HOME` becomes the home of instances rather than the bookkeeping folder itself.
+    Today's `~/.claude/river-board/boards/` moves once into `live/boards/`; the tests set both variables.
+- B. `RIVER_BOARD_HOME` only, no names, as today: each test instance needs a full path in the conversation's
+  environment, and the hooks follow only that environment.
+- C. One instance: test boards share the live bookkeeping (D16 B's problems).
 
 ### Costs of the recommended options, and how each is limited
 
@@ -395,7 +426,9 @@ a worktree is lost when that worktree is removed by hand.
 | Empty-board exit on a board just opened | D15 | the home session is exempt | D15 |
 | Bindings outlive their conversations | D11 | removed on tab close and `leave`; expiry is open question 2 | D11 |
 | More servers running | D16 | each ends after 30 minutes idle, as today; `servers --stop` | D16 |
-| An effort board outlives its effort | D17 | snapshot, then delete, by the person; `servers` shows boards with no open card | D17 |
+| Every run looks for its conversation's binding across instances | D18 | a few small files in one folder; a conversation is bound in one instance at a time | D18 |
+| `RIVER_BOARD_HOME` changes meaning | D18 | a one-time move of `boards/` into `live/`; the tests set both variables | D18 |
+| A test conversation must name its instance once | D18 | `/river-board:board instance <name>`, or `RIVER_BOARD_NAME` at start; the waiter's first line and the page badge show it | D18 |
 
 ## Worked example
 
@@ -417,9 +450,11 @@ The case above, under D1–D5 A:
   hand-off to agents; starts with the mid-turn delivery test), D9 (missing-hook detection), D10 (resume hook, time and
   remedy on the "not listening" mark), D11+D12+D15 (registry `sessions/`, binding lookup in `board.py` and the hooks,
   `bind`/`leave`, the waiter's first line and empty-board exit), D14 (code record, launcher, `install`, skill notice,
-  hook version mark), D16+D17 (`servers`, effort boards under the main board's folder, links in the header).
-- Order: D14 first, so every later change reaches running conversations without a restart; then D11+D12+D15, then
-  D16+D17, then D1+D2+D7. A conversation on a version before D14 needs one last restart.
+  hook version mark), D18 (instance folders, `--instance`, the binding lookup across instances, the one-time move),
+  D16+D17 (`servers`, `instances`, one instance per project folder).
+- Order: D14+D18 first (the code record lives in the instance folder), so every later change reaches running
+  conversations without a restart; then D11+D12+D15, then D16+D17, then D1+D2+D7. River-board's own upgrades are
+  then tested in a test instance beside the live board. A conversation on a version before D14 needs one last restart.
 - D11 is tested with a conversation that `cd`s into a sibling worktree between its write and its `wait`, the 12-17
   case, and must still reach its board.
 - Each comes with server and page tests in `tests/test_board.py`, run under node as the page tests are, and a check
