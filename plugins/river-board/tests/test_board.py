@@ -33,8 +33,13 @@ CLI = SKILL / "board.py"
 PAGE = SKILL / "board.html"
 COLLECTIONS = ["meta", "streams", "items", "talk", "log", "reads", "pins"]
 NODE = shutil.which("node")
+# Headless Chrome lays out the split list's rows in the tests that need real CSS. Run with the real HOME and a mock
+# keychain: a temporary HOME makes Chrome on macOS ask for the keychain over and over.
+CHROME = next((path for path in [shutil.which("google-chrome"), shutil.which("chromium"), shutil.which("chromium-browser"),
+                                 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"] if path and os.path.exists(path)), None)
 PLUGIN_VERSION = json.loads((SKILL.parent.parent / ".claude-plugin" / "plugin.json").read_text())["version"]
 sys.path.insert(0, str(SKILL))
+import agent_claude  # noqa: E402
 import board  # noqa: E402
 import board_meters  # noqa: E402
 import board_server  # noqa: E402
@@ -84,8 +89,9 @@ class BoardTest(unittest.TestCase):
         (self.project / ".claude" / "board.json").write_text(json.dumps({"mode": "local", "title": "Test", "session": "home"}))
         self.processes = []
         # Every server a test starts, and every board.py it runs, lists boards here, never under ~/.claude/river-board.
+        # No server asks GitHub for a newer version: the tests of that check turn it on themselves (test_updates.py).
         self.board_home = Path(tempfile.mkdtemp(prefix="board-registry-"))
-        environment = mock.patch.dict(os.environ, {"RIVER_BOARD_HOME": str(self.board_home)})
+        environment = mock.patch.dict(os.environ, {"RIVER_BOARD_HOME": str(self.board_home), "CLAUDE_PLUGIN_OPTION_CHECK_UPDATES": "false", "RIVER_BOARD_DIGEST_CARD": "off"})
         environment.start()
         self.addCleanup(environment.stop)
 
@@ -936,7 +942,7 @@ document.getElementById = (id) => ({ explainBody: body, explainAsk: ask })[id];
 const answer = { summary: "The gate stopped the change.", cached: false,
   terms: [{ term: "canary", meaning: "A small early run." }, { term: "FMA", meaning: "A failure analysis." }] };
 const draw = (terms) => {
-  drawExplain({ answer: Object.assign({}, answer, { terms }) });
+  drawExplain(body, { answer: Object.assign({}, answer, { terms }) });
   const fold = body.children.find(c => c.tag === "details");
   return { parts: body.children.map(c => c.tag + ":" + textOf(c)), label: fold ? textOf(fold.children[0]) : null, open: fold ? fold.open : null, fold };
 };
@@ -1050,8 +1056,8 @@ console.log(JSON.stringify({
     def order_script(self):
         """The page's card order with the stand-in document and an empty board state the test fills in."""
         page = PAGE.read_text()
-        consts = [line for line in page.splitlines() if line.startswith(("const STATE_ORDER",) + LISTENING_CONSTS)]
-        names = ["isRecurring", "parkedNote", "markParked", "facts", "rankOf", "streamOrder", "archiveOrder", "scrollShift", "chooseAnchor"] + SESSION_FUNCTIONS
+        consts = [line for line in page.splitlines() if line.startswith(("const STATE_ORDER", "let shownSession") + LISTENING_CONSTS)]
+        names = ["isRecurring", "parkedNote", "markParked", "facts", "rankOf", "streamOrder", "archiveOrder", "scrollShift", "chooseAnchor", "stateKey", "dimmed", "frameClasses", "childChips", "inSession"] + SESSION_FUNCTIONS
         return self.page_helpers() + "let heldRead = null, manualOn = false;\nlet listening = { sessions: [], home: \"home\" };\nconst state = { items: [], reads: [], streams: [] };\nconst editing = new Set();\n" + "\n".join(consts) + "\n" + "\n".join(page_function(name) for name in names) + "\n"
 
     def test_page_orders_cards_by_state(self):
@@ -1227,13 +1233,22 @@ const tree = (n) => typeof n === "string" ? n : [n.tag + (n.className ? "." + n.
 const rendered = (frag) => frag.children.map(tree).filter(c => c !== "");
 """
 
+    # The team parts of the card's note box and of render(), stood in for in the tests of the board's own parts;
+    # test_team.py tests the real ones. `var` and function declarations, so a script may include them twice.
+    TEAM_STUBS = """
+var sendingTo = {}, movingUnder = {}, teamOn = false;
+function cardTeamButtons() { return []; }
+function takenNote() { return null; }
+function drawTeam() {}
+"""
+
     def structure_script(self, page=None):
         """The page's text helpers and its structured-text renderer, with the stand-in document."""
         page = PAGE.read_text() if page is None else page
         names = ["richText", "rich", "structured", "inlineText", "codeBox", "copyButton", "pathAtStart", "trimUrl", "webLink",
-                 "pathChip", "freshLine", "replyText", "splitChoice", "said", "firstSentence", "endsSentence", "chatOf", "chatLines", "chatStart", "revealLine", "chatLinks", "chatMatches", "chatJump", "jumpInChat", "chatFind"]
+                 "pathChip", "freshLine", "replyText", "splitChoice", "said", "firstSentence", "endsSentence", "chatOf", "chatLines", "chatEntries", "cardEntries", "chatStart", "revealLine", "chatLinks", "chatMatches", "chatJump", "jumpInChat", "chatFind", "whoName"]
         consts = [line for line in page.splitlines() if line.startswith(("const FILE_EXT", "const WORD", "const PATH_START", "const LOG_LINE_MAX", "const CHAT_LAST", "const chats"))]
-        return self.page_helpers(page) + "\n".join(consts) + "\n" + "\n".join(page_function(name, page) for name in names) + self.TREE
+        return self.page_helpers(page) + "\n".join(consts) + "\n" + "\n".join(page_function(name, page) for name in names) + self.TREE + self.TEAM_STUBS
 
     def test_page_renders_a_multi_line_paragraph_block_as_structured_text(self):
         """A paragraph block written with line breaks keeps its numbered list and its command box; a one-line
@@ -1278,6 +1293,27 @@ console.log(JSON.stringify({
         self.assertIn('"ol"', result["chat"])
         self.assertNotIn("div.codebox", result["selection"])
         self.assertIn("make update", result["selection"])
+
+    def test_page_draws_a_table_pin_as_a_table(self):
+        """A pin from a table block is drawn as a table with the block's head and cells, from its saved type or, on an
+        older pin, from its source block; inline code and a "|" inside a cell stay in their cell."""
+        page = PAGE.read_text()
+        script = self.structure_script(page) + page_function("pinnedBlock", page) + page_function("pinBody", page) + page_function("pinTableMarkdown", page) + page_function("blockText", page) + page_function("tableParts", page) + """
+const table = { t: "table", head: ["Thing", "Run (`make update`)"], rows: [["Evaluator", "PUT /evaluators/{name}"], ["Try", "a|b"]] };
+const card = { id: "s1", blocks: [table] };
+const state = { items: [] };
+const text = blockText(table);
+const textIn = (node) => typeof node === "string" ? node : node.children.map(textIn).join("");
+const cellsOf = (node) => typeof node === "string" ? [] : ["th", "td"].includes(node.tag) ? [[node.tag, textIn(node)]] : node.children.flatMap(cellsOf);
+console.log(JSON.stringify({
+  saved: cellsOf(pinBody(card, { from: "block", block: 0, blockType: "table", text }, true)),
+  older: cellsOf(pinBody(card, { from: "block", block: 0, text }, true)),
+}));
+"""
+        result = self.run_page_code(script)
+        expected = [["th", "Thing"], ["th", "Run (make update)"], ["td", "Evaluator"], ["td", "PUT /evaluators/{name}"], ["td", "Try"], ["td", "a|b"]]
+        self.assertEqual(result["saved"], expected)
+        self.assertEqual(result["older"], expected)
 
     def test_page_keeps_what_claude_wrote_on_a_settled_item(self):
         """A settled item's text is folded under "What Claude wrote", for the item and for a transcript line about it;
@@ -1569,16 +1605,19 @@ globalThis.localStorage = { getItem: (k) => k in stored ? stored[k] : null, setI
 """ + "\n".join(consts) + "\n" + "\n".join(page_function(name, page) for name in names) + "\n"
 
     def test_page_menu_shows_the_running_servers_version(self):
-        script = self.page_helpers() + "\n".join(page_function(name) for name in ["showVersion", "showInstalled", "versionAbove"]) + """
+        script = self.page_helpers() + "\n".join(page_function(name) for name in ["showVersion", "showUpdate", "updateState", "updateSeen", "versionAbove"]) + """
 const menuVersion = { hidden: true, textContent: "" };
-const note = new FakeNode("span"), chip = new FakeNode("span");
-note.hidden = true;
-document.getElementById = (id) => ({ installedNote: note, installedChip: chip })[id];
+const wrap = new FakeNode("span"), dot = new FakeNode("button"), tip = new FakeNode("span");
+wrap.hidden = true; dot.setAttribute = () => {};
+document.getElementById = (id) => ({ updateWrap: wrap, updateDot: dot, updateTip: tip })[id];
+globalThis.localStorage = { getItem: () => null };
+let updateShown = null;
+const UPDATE_SEEN = "board-update-seen";
 const settle = () => new Promise(r => setTimeout(r, 10));
 (async () => {
-  globalThis.window = { board: { ping: async () => ({ version: "0.22.1", installed: "0.23.0" }) } };
+  globalThis.window = { board: { version: "0.22.1", ping: async () => ({ version: "0.22.1", installed: "0.23.0" }) } };
   showVersion(); await settle();
-  const older = { hidden: menuVersion.hidden, text: menuVersion.textContent, note: [note.hidden, chip.textContent] };
+  const older = { hidden: menuVersion.hidden, text: menuVersion.textContent, dot: [wrap.hidden, dot.className, tip.textContent] };
   globalThis.window = { board: { ping: async () => ({ version: null }) } };
   showVersion(); await settle();
   const unknown = { hidden: menuVersion.hidden, text: menuVersion.textContent };
@@ -1587,9 +1626,9 @@ const settle = () => new Promise(r => setTimeout(r, 10));
   console.log(JSON.stringify({ older, unknown, noServer: menuVersion.hidden }));
 })();
 """
-        # Opening the menu also draws the installed note from the same ping.
+        # Opening the menu also draws the update dot from the same ping.
         self.assertEqual(self.run_page_code(script), {"older": {"hidden": False, "text": "river-board 0.22.1",
-                                                                "note": [False, "river-board 0.23.0 is installed: type /reload-plugins in your sessions"]},
+                                                                "dot": [False, "updatedot sessions pulse", "river-board 0.23.0 is installed: type /reload-plugins in your sessions"]},
                                                       "unknown": {"hidden": True, "text": ""}, "noServer": True})
 
     def test_page_asks_for_the_installed_version_at_open_and_every_tick(self):
@@ -1606,31 +1645,131 @@ console.log(JSON.stringify({ atOpen, atTick: calls, every }));
 """
         self.assertEqual(self.run_page_code(script), {"atOpen": ["tick", "meters", "installed"], "atTick": ["tick", "meters", "installed"], "every": 30000})
 
-    def test_page_header_notes_a_newer_installed_version(self):
-        # The note shows only when an installed version is above the running server's, compared as numbers.
-        script = self.page_helpers() + "\n".join(page_function(name) for name in ["checkInstalled", "showInstalled", "versionAbove"]) + """
-const note = new FakeNode("span"), chip = new FakeNode("span");
-note.hidden = true;
-document.getElementById = (id) => ({ installedNote: note, installedChip: chip })[id];
-const seen = (version, installed) => { showInstalled({ version, installed }); return [note.hidden, chip.textContent, chip.title]; };
+    def update_script(self):
+        """The page's update dot and What's new under node, with a stand-in document and localStorage."""
+        names = ["checkInstalled", "showUpdate", "updateState", "updateSeen", "versionAbove", "openNews", "drawNews", "keepChoice"]
+        return self.page_helpers() + "\n".join(page_function(name) for name in names) + """
+const stored = {};
+globalThis.localStorage = { getItem: (key) => key in stored ? stored[key] : null, setItem: (key, value) => { stored[key] = String(value); } };
+FakeNode.prototype.replaceChildren = function (...nodes) { this.children = []; this.append(...nodes); };
+FakeNode.prototype.setAttribute = function (key, value) { this[key] = value; };
+Object.defineProperty(FakeNode.prototype, "classList", { get() { const node = this; return { remove: (name) => { node.className = node.className.split(" ").filter(c => c !== name).join(" "); } }; } });
+const nodes = {};
+for (const id of ["updateWrap", "updateDot", "updateTip", "newsNotice", "newsBody"]) nodes[id] = new FakeNode("div");
+nodes.updateWrap.hidden = true;
+document.getElementById = (id) => nodes[id];
+const newsDialog = { open: false, showModal() { this.open = true; } };
+let updateShown = null;
+const UPDATE_SEEN = "board-update-seen";
 const settle = () => new Promise(r => setTimeout(r, 10));
+const dot = () => nodes.updateWrap.hidden ? null : [nodes.updateDot.className, nodes.updateTip.textContent];
+"""
+
+    def test_page_update_dot_shows_the_most_urgent_state(self):
+        script = self.update_script() + """
+const pageAt = (version) => { globalThis.window = { board: { version } }; };
+const seen = (p) => { showUpdate(p); return dot(); };
+pageAt("0.29.0");
+const result = {
+  // A newer server than the page's own wins over everything.
+  page: seen({ version: "0.30.0", installed: "0.31.0", published: "0.32.0" }),
+  // Then a newer install than the server, over a newer published version.
+  sessions: seen({ version: "0.29.0", installed: "0.29.1", published: "0.30.0" }),
+  published: seen({ version: "0.29.0", installed: "0.29.0", published: "0.29.10" }),
+  current: seen({ version: "0.29.0", installed: "0.29.0", published: "0.29.0" }),
+  // Compared as numbers; no install, text that is not a version, or nothing published: no dot.
+  noInstall: seen({ version: "0.29.0", installed: null, published: "0.30.0" }),
+  notAVersion: seen({ version: "0.29.0", installed: "latest", published: "next" }),
+  olderServer: seen({ version: "0.28.0", installed: "0.28.0", published: null }),
+};
+pageAt(undefined);
+result.pageUnknown = seen({ version: "0.30.0", installed: "0.30.0", published: null });
+pageAt("0.29.0");
+showUpdate({ version: "0.29.0", installed: "0.29.0", published: "0.30.0" });
+result.label = nodes.updateDot["aria-label"];
 (async () => {
-  const result = { higher: seen("0.26.4", "0.26.10"), equal: seen("0.26.5", "0.26.5"), lower: seen("0.27.0", "0.26.5"),
-                   none: seen("0.26.5", null), notAVersion: seen("0.26.5", "latest") };
-  globalThis.window = { board: { ping: async () => ({ version: "0.26.5", installed: "0.27.0" }) } };
+  globalThis.window = { board: { version: "0.29.0", ping: async () => ({ version: "0.29.0", installed: "0.29.1", published: null }) } };
   checkInstalled(); await settle();
-  result.asked = [note.hidden, chip.textContent];
+  result.asked = dot();
   globalThis.window = {};
-  note.hidden = true; checkInstalled(); await settle();
-  result.noServer = note.hidden;
+  nodes.updateWrap.hidden = true; checkInstalled(); await settle();
+  result.noServer = dot();
   console.log(JSON.stringify(result));
 })();
 """
-        tip = "river-board 0.26.10 is installed and this board's server runs 0.26.4. Type /reload-plugins in each running session. The board's server moves to the new version at the next board command. If this board runs from a checkout of the plugin, pull it."
-        self.assertEqual(self.run_page_code(script), {
-            "higher": [False, "river-board 0.26.10 is installed: type /reload-plugins in your sessions", tip],
-            "equal": [True, "", ""], "lower": [True, "", ""], "none": [True, "", ""], "notAVersion": [True, "", ""],
-            "asked": [False, "river-board 0.27.0 is installed: type /reload-plugins in your sessions"], "noServer": True})
+        result = self.run_page_code(script)
+        published_tip = ("river-board 0.30.0 is published. To update: type /plugin, open the Marketplaces tab, select the marketplace, "
+                         "choose Update marketplace, then type /reload-plugins in each running session.")
+        self.assertEqual(result, {
+            "page": ["updatedot page pulse", "river-board 0.30.0 is running: reload this page"],
+            "sessions": ["updatedot sessions pulse", "river-board 0.29.1 is installed: type /reload-plugins in your sessions"],
+            "published": ["updatedot published pulse", published_tip.replace("0.30.0", "0.29.10")],
+            "current": None, "noInstall": None, "notAVersion": None, "olderServer": None, "pageUnknown": None,
+            "label": published_tip + ". Opens What's new.",
+            "asked": ["updatedot sessions pulse", "river-board 0.29.1 is installed: type /reload-plugins in your sessions"], "noServer": None})
+        page = PAGE.read_text()
+        # The text chip is gone; the dot sits by the settings button.
+        self.assertNotIn("installedChip", page)
+        self.assertLess(page.index('id="updateWrap"'), page.index('id="menuWrap"'))
+        self.assertLess(page.index('id="tools"'), page.index('id="updateWrap"'))
+
+    def test_page_update_dot_stops_pulsing_once_opened_and_whats_new_marks_new_versions(self):
+        script = self.update_script() + """
+const entries = [
+  { title: "0.30.0", version: "0.30.0", date: "2026-12-20", lines: ["A newer thing."] },
+  { title: "0.29.1 to 0.29.3", version: "0.29.3", date: "2026-12-18", lines: ["A fix.", "Another."] },
+  { title: "0.29.0", version: "0.29.0", date: "2026-12-17", lines: ["The update dot."] },
+];
+globalThis.window = { board: { version: "0.29.0", changelog: async () => entries } };
+const published = { version: "0.29.0", installed: "0.29.0", published: "0.30.0" };
+const news = () => nodes.newsBody.children.map(s => [s.children[0].children.map(c => c.className + ":" + textOf(c)), s.children[1].children.map(textOf)]);
+(async () => {
+  showUpdate(published);
+  const before = dot()[0];
+  await openNews();
+  const opened = { dot: nodes.updateDot.className, stored: Object.assign({}, stored), notice: [nodes.newsNotice.hidden, nodes.newsNotice.textContent], open: newsDialog.open, news: news() };
+  // The next ping keeps it still; a new state or version pulses again.
+  showUpdate(published);
+  const again = dot()[0];
+  showUpdate({ version: "0.29.0", installed: "0.30.0", published: "0.30.0" });
+  const sessions = dot()[0];
+  showUpdate({ version: "0.29.0", installed: "0.29.0", published: "0.30.1" });
+  const newer = dot()[0];
+  // From the menu with no dot: no notice, the same list.
+  showUpdate({ version: "0.29.0", installed: "0.29.0", published: null });
+  await openNews();
+  const fromMenu = [nodes.newsNotice.hidden, news().length];
+  globalThis.window = { board: { version: "0.29.0", changelog: async () => { throw new Error("no such address"); } } };
+  await openNews();
+  const failed = nodes.newsBody.children.map(c => c.className + ":" + textOf(c));
+  globalThis.window.board.changelog = async () => [];
+  await openNews();
+  const none = nodes.newsBody.children.map(c => c.className + ":" + textOf(c));
+  console.log(JSON.stringify({ before, opened, again, sessions, newer, fromMenu, failed, none }));
+})();
+"""
+        result = self.run_page_code(script)
+        self.assertEqual(result["before"], "updatedot published pulse")
+        self.assertEqual(result["opened"]["dot"], "updatedot published")
+        self.assertEqual(result["opened"]["stored"], {"board-update-seen": "published 0.30.0"})
+        self.assertEqual(result["opened"]["notice"][0], False)
+        self.assertTrue(result["opened"]["notice"][1].endswith("Installed: 0.29.0."), result["opened"]["notice"])
+        self.assertTrue(result["opened"]["open"])
+        # Newest first, each with its date; the versions above the page's own are marked New.
+        self.assertEqual(result["opened"]["news"], [
+            [["newsno:0.30.0", "newsdate:2026-12-20", "newtag:New"], ["A newer thing."]],
+            [["newsno:0.29.1 to 0.29.3", "newsdate:2026-12-18", "newtag:New"], ["A fix.", "Another."]],
+            [["newsno:0.29.0", "newsdate:2026-12-17"], ["The update dot."]]])
+        self.assertEqual([result["again"], result["sessions"], result["newer"]], ["updatedot published", "updatedot sessions pulse", "updatedot published pulse"])
+        self.assertEqual(result["fromMenu"], [True, 3])
+        self.assertEqual(result["failed"], ["err:The board's server did not send the changelog: no such address."])
+        self.assertEqual(result["none"], ["empty:No changelog came with this version."])
+        page = PAGE.read_text()
+        # A slow pulse, none under reduced motion; the menu has its own way in.
+        self.assertIn(".updatedot.pulse::before { animation: updatepulse 2s ease-in-out infinite; }", page)
+        self.assertIn("@media (prefers-reduced-motion: reduce) { .updatedot.pulse::before { animation: none; } }", page)
+        self.assertIn('<button type="button" id="newsOpen">What\'s new</button>', page)
+        self.assertIn('document.getElementById("updateDot").addEventListener("click", openNews);', page)
 
     def test_page_meters_and_meters_off(self):
         script = self.meters_script() + """
@@ -1647,7 +1786,7 @@ const off = draw({});
 console.log(JSON.stringify({ before, fresh, oldQuotas, oldContext, noContext, off, quoted: shellQuote("/Users/a b/it's/board.py") }));
 """
         result = self.run_page_code(script)
-        self.assertEqual(result["before"], {"shown": [], "hint": [True, "Run once: python3 <the plugin's skills/board/board.py> meters-setup"]})
+        self.assertEqual(result["before"], {"shown": [], "hint": [True, "Type /river-board:board meters in the session\nOr run once in a terminal: python3 <the plugin's skills/board/board.py> meters-setup"]})
         # No age text in the row: the age is only in each meter's tooltip.
         self.assertEqual([c[:2] for c in result["fresh"]["shown"]], [["span", "compact"], ["span", "meter ctx"], ["span", "meter h5 high"], ["span", "meter d7"]])
         self.assertEqual(result["fresh"]["shown"][1][3], "Context window: 45% used, read 10 min ago")
@@ -1659,9 +1798,11 @@ console.log(JSON.stringify({ before, fresh, oldQuotas, oldContext, noContext, of
         self.assertEqual([c[1] for c in result["oldContext"]["shown"]], ["meter ctx stale", "meter h5", "meter d7"])
         self.assertEqual([c[1] for c in result["noContext"]["shown"]], ["meter h5", "meter d7"])
         self.assertNotIn('"age"', page_function("drawMeters"))
-        line = "Run once: python3 '/p/skills/board/board.py' meters-setup"
+        line = "Type /river-board:board meters in the session\nOr run once in a terminal: python3 '/p/skills/board/board.py' meters-setup"
         self.assertEqual(result["off"]["shown"], [["span", "metersoff", "Meters off", line]])
         self.assertEqual(result["off"]["hint"], [False, line])
+        # The hint shows the terminal line as a line of its own.
+        self.assertIn("#metersHint { white-space: pre-line; }", PAGE.read_text())
         # The quoted path runs in the shell as one word, a space and a single quote included.
         self.assertEqual(subprocess.run(["sh", "-c", "printf %s " + result["quoted"]], capture_output=True, text=True).stdout, "/Users/a b/it's/board.py")
         # The 7 day meter is pink, one variable for every palette; amber, red and stale still override it.
@@ -1835,8 +1976,8 @@ console.log(JSON.stringify({ defaults, kept, bad, refused, storedAfterRefused: s
         """The page's two header rows with the stand-in document grown by what they use: elements found by id and
         moved between parents, a class list, storage, and the board state the need-you count reads."""
         page = PAGE.read_text()
-        consts = [line for line in page.splitlines() if line.startswith(("const FIT_STEPS", "const NOBODY_LISTENS", "let mirrorRefused") + LISTENING_CONSTS)]
-        names = ["pad", "nextUtc", "untilUtc", "boardMeta", "boardTitle", "lastChange", "drawLastChange", "tick", "placeTools", "fitHeader", "facts",
+        consts = [line for line in page.splitlines() if line.startswith(("const FIT_STEPS", "const NOBODY_LISTENS", "let mirrorRefused", "let drawnAt") + LISTENING_CONSTS)]
+        names = ["pad", "nextUtc", "untilUtc", "boardMeta", "boardTitle", "lastChange", "drawLastChange", "tick", "cameDue", "placeTools", "fitHeader", "facts",
                  "unseen", "sessionStatus", "cardSession", "renderBar", "waits", "isBusy", "notListening", "notListeningTip", "setAlerts", "mirrorDoc", "mirrorView", "drawMirror"]
         return self.page_helpers(page) + """
 globalThis.window = globalThis;
@@ -2284,6 +2425,7 @@ FakeNode.prototype.setAttribute = function (k, v) { this[k] = v; };
 Object.defineProperty(FakeNode.prototype, "dataset", { get() { return this._dataset || (this._dataset = {}); } });
 const expanded = {}, tabs = {}, renaming = {}, drafts = {}, reminding = {}, scheduling = {};
 let flipId = "", pinsOn = false;
+""" + self.TEAM_STUBS + """
 applyZone("UTC");
 globalThis.window = globalThis;  // no board server here, so the note box takes no files
 state.talk = []; state.pins = []; state.canWrite = true;
@@ -2292,6 +2434,7 @@ const updatesFace = face, needsFace = face, talkFace = face, pinsFace = face;
 function gripIcon() { return new FakeNode("svg"); }
 function pinIcon() { return new FakeNode("svg"); }
 function titlePencil() { return new FakeNode("button"); }
+function titleArchive() { return new FakeNode("button"); }
 function render() {}
 const all = (n) => n.children.filter(c => c instanceof FakeNode).flatMap(c => [c, ...all(c)]);
 const card = { id: "a", no: 3, title: "A", state: "running", updatedAt: "2026-12-08T11:00:00Z", readAt: "2026-12-08T11:00:00Z" };
@@ -2677,6 +2820,72 @@ const open = (typed) => { const pen = find("a", n => n.className === "titlepen")
         self.assertIn(".stream-head:hover .titlepen, .titlepen:focus-visible { opacity: 1; }", page)
         self.assertIn("@media (hover: none) { .titlepen { opacity: 1; } }", page)
 
+    def test_page_archives_a_done_card_from_its_title(self):
+        self.start_server()
+        self.write({"op": "set", "collection": "streams", "doc_id": "a", "data": {"no": 1, "title": "Done", "state": "done", "order": 1, "summary": "S"}},
+                   {"op": "set", "collection": "streams", "doc_id": "b", "data": {"no": 2, "title": "Running", "state": "running", "order": 2}},
+                   {"op": "set", "collection": "streams", "doc_id": "z", "data": {"no": 3, "title": "Gone", "state": "done", "archived": True}})
+        page = PAGE.read_text()
+        renaming_line = next(line for line in page.splitlines() if line.startswith("const renaming"))
+        server_down = next(line for line in page.splitlines() if line.startswith("const SERVER_DOWN"))
+        names = ["renderStream", "statePill", "newsPills", "hasNumber", "cardLabel", "numberChip", "markSchedule", "recurringNote", "scheduleWords", "isRecurring", "stamp", "unseen", "titlePencil", "titleArchive", "fail", "clearSendFailure"]
+        script = self.NODE_PRELUDE + self.order_script() + renaming_line + "\n" + server_down + "\n" + "\n".join(page_function(name, page) for name in names) + """
+const token = process.argv[4];
+const posted = [];
+globalThis.fetch = (path, options) => { if (options && options.method === "POST") posted.push(JSON.parse(options.body)); return realFetch(base + path, options); };
+eval(fs.readFileSync(standInPath, "utf8"));
+document.createTextNode = (text) => String(text);
+FakeNode.prototype.setAttribute = function (k, v) { this[k] = v; };
+FakeNode.prototype.addEventListener = function (name, handler) { (this.on || (this.on = {}))[name] = handler; };
+FakeNode.prototype.closest = function (selector) {
+  const wanted = selector.split(",").map(s => s.trim().slice(1));
+  for (let n = this; n; n = n.parent) if (n.className.split(" ").some(c => wanted.includes(c))) return n;
+  return null;
+};
+Object.defineProperty(FakeNode.prototype, "dataset", { get() { return this._dataset || (this._dataset = {}); } });
+function penIcon() { return new FakeNode("svg"); }
+function archiveIcon() { return new FakeNode("svg"); }
+const expanded = { a: false, b: false, z: false }, tabs = {};
+let cards = {};
+function render() { cards = {}; for (const s of state.streams) cards[s.id] = renderStream(s); }
+const all = (n) => n.children.filter(c => c instanceof FakeNode).flatMap(c => [c, ...all(c)]);
+const button = (id) => all(cards[id]).find(n => n.className === "titlepen titlearchive");
+async function load() {
+  const docs = (await (await realFetch(base + "/api/docs/streams", { headers: { "X-Board-Token": token } })).json()).docs;
+  state.streams = docs.map(d => Object.assign({ id: d.id }, d.data)); render();
+}
+(async () => {
+  state.db = await window.claude.use("db"); state.canWrite = true; state.error = "";
+  applyZone("UTC");
+  await load();
+  const result = {};
+  const b = button("a");
+  result.shown = { a: !!b, b: !!button("b"), z: !!button("z") };
+  result.button = [b.tag, b["aria-label"], b.title, cards.a.children[0].tag];
+  // The click stops at the button; a head click that still saw it would be ignored by the head as well.
+  let stopped = false;
+  await b.on.click({ target: b, stopPropagation() { stopped = true; } });
+  cards.a.children[0].on.click({ target: b });
+  result.clicked = [stopped, expanded.a];
+  await load();
+  result.after = [state.streams.find(s => s.id === "a").archived, !!button("a"), state.error];
+  result.writes = posted.map(w => w.writes.map(x => [x.op, x.collection, x.doc_id, x.data]));
+  state.canWrite = false; state.streams.find(s => s.id === "a").archived = false; render();
+  result.readOnly = !!button("a");
+  console.log(JSON.stringify(result));
+})();
+"""
+        result = self.run_node(script, self.info["token"])
+        # Only the done card that is not archived has the button, and the head stays the button that opens the card.
+        self.assertEqual(result["shown"], {"a": True, "b": False, "z": False})
+        self.assertEqual(result["button"], ["button", "Move to archive", "Move to archive", "button"])
+        # One click archives the card, as "Move to archive" inside it does, and the card stays closed.
+        self.assertEqual(result["clicked"], [True, False])
+        self.assertEqual(result["after"], [True, False, ""])
+        self.assertEqual(result["writes"], [[["update", "streams", "a", {"archived": True}]]])
+        # A read-only page shows no button.
+        self.assertFalse(result["readOnly"])
+
     def test_page_session_chip(self):
         script = self.header_script() + """
 applyZone("UTC");
@@ -2717,7 +2926,7 @@ console.log(JSON.stringify({
         self.assertEqual(result["homeNamedReply"], running)
         page = PAGE.read_text()
         # The chip sits right after the need-you chip, outside the part of the row that fitHeader() trims.
-        self.assertIn('<span class="needchip" id="needChip" hidden></span>\n    <span class="sessionchip" id="listening"></span>\n    <span class="installednote" id="installedNote" hidden><span class="installedchip" id="installedChip"></span></span>\n    <div class="headright" id="headRight">', page)
+        self.assertIn('<span class="needchip" id="needChip" hidden></span>\n    <span class="sessionchip" id="listening"></span>\n    <div class="headright" id="headRight">', page)
         self.assertIn(".sessionchip.running { background: var(--accent-soft); color: var(--accent); }", page)
         self.assertIn(".pill.running { background: var(--accent-soft); color: var(--accent); }", page)
         self.assertIn('const FIT_STEPS = ["noml", "noclock", "wrapall"];', page)
@@ -3221,7 +3430,7 @@ setTimeout(() => console.log(JSON.stringify({ offered, readOnly, withButton, row
         self.assertEqual(result["droppedForm"], [False, False, "", "Not saved: the card is running now."])
         # An archived parked card has no line at all, so no button.
         self.assertEqual(result["archivedLine"], 0)
-        self.assertIn('if (ev.target.closest(".wno, .titlepen, .grip, .parkline, .backlink")) return;', page)
+        self.assertIn('if (ev.target.closest(".wno, .titlepen, .grip, .parkline, .backlink, .childchip")) return;', page)
 
     def test_page_remind_days_are_nine_in_the_chosen_zone(self):
         page = PAGE.read_text()
@@ -3412,7 +3621,7 @@ const fill = (id) => { openReminder(card(id)); if (!reminding[id].edit) press(id
         page = PAGE.read_text()
         consts = [line for line in page.splitlines() if line.startswith("const FILE_MAX_BYTES")]
         names = ["timed", "unseen", "sendItem", "logTalk", "replyPatch", "acceptFiles", "isImageFile", "fileSize", "fileLink",
-                 "fileLinks", "pendingFiles", "askedFold", "renderItem", "enterSends", "talkFace", "lineItem", "chatStatus", "cardSession"]
+                 "fileLinks", "pendingFiles", "askedFold", "renderItem", "enterSends", "talkFace", "lineItem", "chatStatus", "cardSession", "whoName"]
         script = self.NODE_PRELUDE + """
 const token = process.argv[4];
 const writes = [];
@@ -3536,47 +3745,283 @@ const press = (box, fields) => { let kept = false; box.handlers.keydown(Object.a
         self.assertIn('enterSends(document.getElementById("nsText"), () => document.getElementById("nsSend").click());', page)
         self.assertIn('enterSends(document.getElementById("explainQuestion"), () => document.getElementById("explainAsk").click());', page)
 
-    def test_page_explain_asks_a_question_and_tries_again(self):
+    def test_page_explain_opens_without_asking_and_queues_questions(self):
         page = PAGE.read_text()
-        names = ["storedOn", "saveOn", "drawExplain", "askExplain", "sendQuestion"]
+        names = ["storedOn", "saveOn", "drawExplain", "askExplain", "sendQuestion", "openExplain"]
         script = self.page_helpers(page) + "\n".join(page_function(name, page) for name in names) + """
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
 FakeNode.prototype.replaceChildren = function (...nodes) { this.children = []; this.append(...nodes); };
 FakeNode.prototype.addEventListener = function (type, handler) { this["on" + type] = handler; };
-const body = new FakeNode("div"), ask = new FakeNode("button"), question = new FakeNode("input");
-document.getElementById = (id) => ({ explainBody: body, explainAsk: ask, explainQuestion: question })[id];
-let explainTermsOpen = false;
-const sent = [];
-let failNext = false;
+let focused = null;
+FakeNode.prototype.focus = function () { focused = this.id; };
+const nodes = {};
+for (const id of ["explainOf", "explainBody", "explainQuestion", "explainClose", "explainThis"]) { nodes[id] = new FakeNode("div"); nodes[id].id = id; }
+document.getElementById = (id) => nodes[id];
+const explainDialog = { open: false, showModal() { this.open = true; } };
+let explainTermsOpen = false, explaining = null, explainQueue = Promise.resolve();
 globalThis.window = globalThis;
-window.board = { explain: async (b) => { sent.push(b); if (failNext) { failNext = false; throw new Error("Claude did not answer within 45 seconds. Try again."); }
-                                          return { summary: "Because one flake is enough.", terms: [], cached: false, question: b.question }; } };
-let explaining = { stream: "a", text: "The canary veto trips on one flake.", buttonId: "x" };
+const sent = [], pending = [];
+window.board = { explain: (b) => { sent.push(b); return new Promise((resolve, reject) => pending.push({ resolve, reject })); } };
 const tick = () => new Promise(r => setTimeout(r, 10));
-const parts = () => body.children.map(c => c.tag + "." + c.className + ":" + textOf(c));
+const entries = () => nodes.explainBody.children.map(e => e.children.map(c => c.tag + "." + c.className + ":" + textOf(c)));
 (async () => {
-  await askExplain(""); const plain = parts();
-  question.value = "   "; sendQuestion(); const blank = sent.length;
-  question.value = "  Why one flake?  "; sendQuestion(); await tick(); const asked = [parts(), question.value];
-  failNext = true; question.value = "And two?"; sendQuestion(); await tick(); const failed = parts();
-  body.children[1].children[0].onclick(); await tick(); const retried = parts();
-  console.log(JSON.stringify({ plain, blank, asked, failed, retried, sent }));
+  openExplain("a", "The canary veto trips on one flake.", "ask-x");
+  await tick();
+  const opened = { sent: sent.length, quote: textOf(nodes.explainOf), entries: entries(), close: textOf(nodes.explainClose), focused, open: explainDialog.open };
+  askExplain(""); await tick();
+  const loading = entries();
+  // A question while the first answer loads: the box takes it at once and it waits its turn.
+  nodes.explainQuestion.value = "  Why one flake?  "; sendQuestion(); await tick();
+  const queued = { entries: entries(), sent: sent.length, box: nodes.explainQuestion.value, close: textOf(nodes.explainClose) };
+  pending[0].resolve({ summary: "It says the gate stops.", terms: [], cached: false }); await tick();
+  const second = { entries: entries(), sent: sent.length };
+  pending[1].reject(new Error("Claude did not answer within 45 seconds. Try again.")); await tick();
+  const failed = entries();
+  nodes.explainBody.children[1].children[2].children[0].onclick(); await tick();
+  pending[2].resolve({ summary: "Because one flake is enough.", terms: [], cached: false, question: "Why one flake?" }); await tick();
+  const retried = entries();
+  // Closed while one question loads and another waits: the waiting one is never sent, the late answer not shown.
+  nodes.explainQuestion.value = "A third?"; sendQuestion(); await tick();
+  nodes.explainQuestion.value = "A fourth?"; sendQuestion(); await tick();
+  explaining = null; explainDialog.open = false;
+  pending[3].resolve({ summary: "Late.", terms: [] }); await tick();
+  const afterClose = { sent: sent.length, last: entries().slice(-2) };
+  // A selection: the selected text is the piece, its block the context.
+  openExplain("a", "one flake", null, "The canary veto trips on one flake.");
+  const reopened = { quote: textOf(nodes.explainOf), entries: entries(), close: textOf(nodes.explainClose) };
+  askExplain(""); await tick();
+  console.log(JSON.stringify({ opened, loading, queued, second, failed, retried, afterClose, reopened, sent }));
 })();
 """
         result = self.run_page_code(script)
-        self.assertEqual(result["plain"], ["div.sub:What this says", "p.:Because one flake is enough."])
-        self.assertEqual(result["blank"], 1)
-        # The question is sent trimmed, shown above its answer in place of "What this says", and the box empties.
-        self.assertEqual(result["asked"], [["p.explainq:Why one flake?", "p.:Because one flake is enough."], ""])
-        # A failed call keeps the error with Try again, which repeats the same call.
-        self.assertEqual(result["failed"], ["div.err:Claude did not answer within 45 seconds. Try again.", "div.row:Try again"])
-        self.assertEqual(result["retried"], ["p.explainq:And two?", "p.:Because one flake is enough."])
+        # Nothing is sent at open: the quote, the Explain this button in focus, and Cancel.
+        self.assertEqual(result["opened"], {"sent": 0, "quote": "The canary veto trips on one flake.", "entries": [], "close": "Cancel", "focused": "explainThis", "open": True})
+        self.assertEqual(result["loading"], [["div.sub:What this says", "div.wait:Asking Claude…"]])
+        self.assertEqual(result["queued"], {"entries": [["div.sub:What this says", "div.wait:Asking Claude…"], ["p.explainq:Why one flake?", "div.wait:Waiting for an earlier question to finish…"]],
+                                            "sent": 1, "box": "", "close": "Close"})
+        self.assertEqual(result["second"], {"entries": [["div.sub:What this says", "p.:It says the gate stops."], ["p.explainq:Why one flake?", "div.wait:Asking Claude…"]], "sent": 2})
+        # A failed ask keeps its error with Try again, which repeats the same ask.
+        self.assertEqual(result["failed"][1], ["p.explainq:Why one flake?", "div.err:Claude did not answer within 45 seconds. Try again.", "div.row:Try again"])
+        self.assertEqual(result["retried"][1], ["p.explainq:Why one flake?", "p.:Because one flake is enough."])
+        self.assertEqual(result["afterClose"], {"sent": 4, "last": [["p.explainq:A third?", "div.wait:Asking Claude…"], ["p.explainq:A fourth?", "div.wait:Waiting for an earlier question to finish…"]]})
+        self.assertEqual(result["reopened"], {"quote": "one flake", "entries": [], "close": "Cancel"})
         base = {"stream": "a", "text": "The canary veto trips on one flake."}
-        self.assertEqual(result["sent"], [base, dict(base, question="Why one flake?"), dict(base, question="And two?"), dict(base, question="And two?")])
+        self.assertEqual(result["sent"], [base, dict(base, question="Why one flake?"), dict(base, question="Why one flake?"), dict(base, question="A third?"),
+                                          {"stream": "a", "text": "one flake", "block": "The canary veto trips on one flake."}])
         self.assertNotIn("Ask again", page)
-        self.assertNotIn("explainAgain", page)
-        self.assertIn('placeholder="Ask your question about this"', page)
+        self.assertIn('placeholder="Or ask your question about this"', page)
         self.assertIn('id="explainQuestion" type="text" maxlength="300"', page)
+        # The Explain this button, the box with Ask, and Cancel, in that order after the quote.
+        order = ['id="explainOf"', 'id="explainBody"', 'id="explainThis"', 'id="explainQuestion"', 'id="explainAsk"', 'id="explainClose"']
+        self.assertEqual(sorted(order, key=page.index), order)
+        self.assertNotIn('getElementById("explainAsk").disabled', page)
+
+    def test_page_selection_narrows_explain_to_the_selected_text(self):
+        page = PAGE.read_text()
+        names = ["selectedInBlock", "elementOf", "selectionText", "pinnable", "sourceKey"]
+        script = self.page_helpers(page) + "\n".join(page_function(name, page) for name in names) + """
+// Elements that know their ancestors by class, enough for closest().
+const node = (cls, parent, extra) => Object.assign({ nodeType: 1, cls, parent, closest(selector) { let n = this; while (n && !n.cls.split(" ").includes(selector.slice(1))) n = n.parent; return n || null; } }, extra);
+const card = node("stream", null), loose = node("free", null);
+const blockA = node("pinrow", card, { dataset: { source: JSON.stringify({ stream: "a", block: 0 }) }, explainText: "The canary veto trips on one flake." });
+const blockB = node("pinrow", card, { dataset: { source: JSON.stringify({ stream: "a", block: 1 }) }, explainText: "13 of 200 tasks" });
+const inA = node("p", blockA), inB = node("li", blockB), outside = node("pinrow", loose, { dataset: { source: "{}" }, explainText: "x" });
+const text = (parent, value) => ({ nodeType: 3, parentElement: parent, value });
+let selection = null, past = "";
+// A range is read by its start and end; the part past the starting block is `past`.
+const select = (from, to, value) => { const range = { startContainer: from, endContainer: to, toString: () => value, cloneContents: () => ({ querySelectorAll: () => [] }),
+  cloneRange() { return Object.assign({}, this, { setEnd() {} }); } };
+  selection = { isCollapsed: false, rangeCount: 1, toString: () => value, getRangeAt: () => range }; };
+document.createRange = () => ({ setStartAfter() {}, setEnd() {}, toString: () => past });
+Object.assign(blockA, { firstElementChild: { childNodes: [1, 2] } });
+globalThis.window = globalThis;
+window.getSelection = () => selection;
+document.activeElement = { tagName: "BODY" };
+const state = { canWrite: true, pins: [] };
+window.board = { explain: () => {} };
+const pick = () => { const s = selectedInBlock(); return s && { stream: s.stream, text: s.text, block: s.block, inA: s.wrap === blockA }; };
+const result = {};
+select(text(inA, ""), text(inA, ""), "  one flake "); result.inOneBlock = pick();
+past = "13"; select(text(inA, ""), text(inB, ""), "flake. 13"); result.acrossBlocks = pick();
+// A triple-click: the selection ends at the next block's start with no text of it.
+past = "  "; select(text(inA, ""), text(inB, ""), "The canary veto trips on one flake."); result.tripleClick = pick(); past = "";
+select(text(inA, ""), text(inA, ""), " a "); result.oneCharacter = pick();
+select(text(outside, ""), text(outside, ""), "outside"); result.outsideACard = pick();
+select(text(inA, ""), text(inA, ""), "one flake"); document.activeElement = { tagName: "TEXTAREA" }; result.inABox = pick(); document.activeElement = { tagName: "BODY" };
+window.board = {}; result.noExplain = pick(); window.board = { explain: () => {} };
+// The block's own ?: the selection inside its block when there is one, else the whole block.
+FakeNode.prototype.setAttribute = function (k, v) { this[k] = v; };
+FakeNode.prototype.addEventListener = function (type, handler) { this["on" + type] = handler; };
+Object.defineProperty(FakeNode.prototype, "dataset", { get() { return this._data || (this._data = {}); } });
+const pinsOn = false;
+const opened = [];
+const openExplain = (...args) => opened.push(args);
+const wrap = pinnable(document.createElement("p"), "a", { block: 0 }, "The canary veto trips on one flake.");
+const ask = wrap.children.find(c => c.className === "askbtn");
+const realSelected = selectedInBlock;
+selectedInBlock = () => ({ wrap, text: "one flake" }); ask.onclick();
+selectedInBlock = () => ({ wrap: blockB, text: "13 of 200" }); ask.onclick();
+selectedInBlock = () => null; ask.onclick();
+let kept = false; ask.onmousedown({ preventDefault: () => { kept = true; } });
+console.log(JSON.stringify(Object.assign(result, { opened, explainText: wrap.explainText, kept })));
+"""
+        result = self.run_page_code(script)
+        self.assertEqual(result["inOneBlock"], {"stream": "a", "text": "one flake", "block": "The canary veto trips on one flake.", "inA": True})
+        self.assertEqual(result["tripleClick"], {"stream": "a", "text": "The canary veto trips on one flake.", "block": "The canary veto trips on one flake.", "inA": True})
+        for case in ["acrossBlocks", "oneCharacter", "outsideACard", "inABox", "noExplain"]:
+            self.assertIsNone(result[case], case)
+        block = "The canary veto trips on one flake."
+        self.assertEqual(result["opened"], [["a", "one flake", "ask-src-a-b0", block], ["a", block, "ask-src-a-b0"], ["a", block, "ask-src-a-b0"]])
+        self.assertEqual(result["explainText"], block)
+        self.assertTrue(result["kept"])
+        # The selection's ? and the Pin selection button both keep the selection while pressed; the ? waits for the
+        # mouse to be released.
+        self.assertIn('askSel.addEventListener("mousedown", (ev) => ev.preventDefault());', page)
+        self.assertIn('pinSel.addEventListener("mousedown", (ev) => ev.preventDefault());', page)
+        self.assertIn("selectionAsk = pointerSelecting || explainDialog.open ? null : selectedInBlock();", page)
+
+    def test_page_selection_ask_stays_hidden_while_explain_is_open(self):
+        page = PAGE.read_text()
+        close = page[page.index('explainDialog.addEventListener("close", () => {'):]
+        close = close[:close.index("});") + 3]
+        script = page_function("placeSelectionAsk", page) + """
+const askSel = { hidden: true, style: {} };
+let selectionAsk = null, pointerSelecting = false, asked = 0;
+const range = { getClientRects: () => [{ right: 300, top: 200, bottom: 220, height: 20 }] };
+const selectedInBlock = () => { asked++; return { range }; };
+const pageZoom = () => 1;
+globalThis.window = { innerWidth: 1280 };
+const listeners = {};
+const explainDialog = { open: false, addEventListener: (name, fn) => { listeners[name] = fn; } };
+let explaining = null;
+const document = { getElementById: () => null };
+""" + close + """
+placeSelectionAsk(); const shown = [askSel.hidden, askSel.style.left, askSel.style.top];
+// The mouseup after the click that opened the dialog places it again: it stays hidden.
+explainDialog.open = true; placeSelectionAsk(); const whileOpen = [askSel.hidden, asked];
+explainDialog.open = false; askSel.hidden = false; selectionAsk = { range }; listeners.close(); const closed = [askSel.hidden, selectionAsk];
+console.log(JSON.stringify({ shown, whileOpen, closed }));
+"""
+        result = self.run_page_code(script)
+        # Above the end of the selection: 22 px high, 4 px over the line's top, centred on its right edge.
+        self.assertEqual(result["shown"], [False, "289px", "174px"])
+        self.assertEqual(result["whileOpen"], [True, 1])
+        self.assertEqual(result["closed"], [True, None])
+        # Opening Explain from the selection's ? uses up the selection, as Pin selection does.
+        self.assertIn("askSel.hidden = true; selectionAsk = null;\n  try { window.getSelection().removeAllRanges(); } catch (e) {}\n  openExplain(asked.stream, asked.text, null, asked.block);", page)
+        self.assertIn(".askbtn { border: 0; background: none; padding: 0 4px; color: var(--muted); opacity: 0.45; font-weight: 600; line-height: 18px; user-select: none; }", page)
+        self.assertIn('document.addEventListener("selectionchange", () => { pendingSel = selectionPin(); pinSel.hidden = !pendingSel; });', page)
+
+    def chrome_probe(self, html, *flags, size="1280,800"):
+        """The text the page's script writes into <pre id="out">, as JSON, after headless Chrome laid the page out."""
+        folder = Path(tempfile.mkdtemp(prefix="board-chrome-"))
+        try:
+            (folder / "probe.html").write_text(html)
+            dumped = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-first-run", "--use-mock-keychain", "--password-store=basic",
+                                     "--window-size=" + size, *flags, "--user-data-dir=" + str(folder / "profile"), "--dump-dom", (folder / "probe.html").as_uri()],
+                                    capture_output=True, text=True, timeout=60).stdout
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        found = re.search(r'<pre id="out">(.*?)</pre>', dumped, re.S)
+        self.assertTrue(found, dumped[-500:])
+        return json.loads(found.group(1).replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">"))
+
+    @unittest.skipUnless(CHROME, "needs Chrome to lay out the page's CSS")
+    def test_page_explain_dialog_scrolls_a_long_answer_inside_an_800_px_window(self):
+        page = PAGE.read_text()
+        style = page[page.index("<style>"):page.index("</style>") + len("</style>")]
+        dialog = page[page.index('<dialog class="explain" id="explainDialog"'):page.index("</dialog>") + len("</dialog>")]
+        probe = """<pre id="out"></pre>
+<script>
+const dialog = document.getElementById("explainDialog"), body = document.getElementById("explainBody");
+document.getElementById("explainOf").textContent = "The canary veto trips on one flake. ".repeat(30);
+for (let n = 0; n < 60; n++) { const p = document.createElement("p"); p.textContent = "A long answer, line " + n + ", that keeps going."; body.append(p); }
+dialog.showModal();
+const out = {};
+for (const zoom of ["1", "1.25", "1.5"]) {
+  document.documentElement.style.setProperty("--page-zoom", zoom);
+  const box = dialog.getBoundingClientRect(), controls = document.getElementById("explainClose").getBoundingClientRect();
+  out[zoom] = { top: box.top, bottom: box.bottom, width: box.width, controlsBottom: controls.bottom, scrolls: body.scrollHeight > body.clientHeight + 1,
+                quoteScrolls: document.getElementById("explainOf").scrollHeight > document.getElementById("explainOf").clientHeight };
+}
+out.window = [innerWidth, innerHeight];
+document.getElementById("out").textContent = JSON.stringify(out);
+</script>"""
+        html = '<!doctype html><html data-theme="light"><head><meta charset="utf-8">' + style + "</head><body>" + dialog + probe + "</body></html>"
+        # Headless Chrome's --window-size counts some browser frame: the second run makes the page itself 800 px high.
+        result = self.chrome_probe(html)
+        if result["window"][1] != 800:
+            result = self.chrome_probe(html, size="1280," + str(800 + 800 - result["window"][1]))
+        width, height = result["window"]
+        self.assertEqual(height, 800, result)
+        for zoom in ["1", "1.25", "1.5"]:
+            got = result[zoom]
+            # Never past 80 percent of the window, at every Size: the body scrolls and the buttons stay in view.
+            self.assertLessEqual(got["bottom"] - got["top"], 0.8 * height + 1, (zoom, got))
+            self.assertGreaterEqual(got["top"], 0, (zoom, got))
+            self.assertLessEqual(got["controlsBottom"], got["bottom"], (zoom, got))
+            self.assertTrue(got["scrolls"], (zoom, got))
+            self.assertTrue(got["quoteScrolls"], (zoom, got))
+            self.assertLessEqual(got["width"], 0.94 * width + 1, (zoom, got))
+        # 1000 px wide at 100 percent on a 1280 px window.
+        self.assertAlmostEqual(result["1"]["width"], 1000, delta=1)
+
+    @unittest.skipUnless(CHROME, "needs Chrome to lay out the page's CSS")
+    def test_page_selection_after_a_triple_click_and_over_a_question_mark(self):
+        page = PAGE.read_text()
+        style = page[page.index("<style>"):page.index("</style>") + len("</style>")]
+        functions = "\n".join(page_function(name, page) for name in ["elementOf", "selectionText", "selectedInBlock"])
+        card = ('<div class="stream" data-stream="a">'
+                '<div class="pinrow" id="one" data-source=\'{"stream": "a", "block": 0}\'><p>The canary veto trips on one flake.</p><button class="askbtn">?</button></div>'
+                '<div class="pinrow" id="two" data-source=\'{"stream": "a", "block": 1}\'><p>13 of 200 tasks reached the gate.</p><button class="askbtn">?</button></div></div>')
+        probe = """<pre id="out"></pre>
+<script>
+const state = { canWrite: true };
+window.board = { explain: () => {} };
+""" + functions + """
+const one = document.getElementById("one"), two = document.getElementById("two");
+one.explainText = "The canary veto trips on one flake."; two.explainText = "13 of 200 tasks reached the gate.";
+const select = (startNode, startOffset, endNode, endOffset) => { const r = document.createRange(); r.setStart(startNode, startOffset); r.setEnd(endNode, endOffset);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r); const got = selectedInBlock(); return got && [got.text, got.wrap.id]; };
+const first = one.querySelector("p").firstChild, second = two.querySelector("p").firstChild;
+const out = {
+  tripleClick: select(first, 0, two.querySelector("p"), 0),
+  intoTheNext: select(first, 4, second, 6),
+  overTheMark: (() => { const r = document.createRange(); r.selectNodeContents(one); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return [s.toString(), selectedInBlock().text]; })(),
+};
+document.getElementById("out").textContent = JSON.stringify(out);
+</script>"""
+        result = self.chrome_probe('<!doctype html><html data-theme="light"><head><meta charset="utf-8">' + style + "</head><body>" + card + probe + "</body></html>")
+        # A triple-click's selection, which ends at the next block's start, explains its own block.
+        self.assertEqual(result["tripleClick"], ["The canary veto trips on one flake.", "one"])
+        self.assertIsNone(result["intoTheNext"])
+        # A drag over the block's ? does not take its "?" along.
+        self.assertNotIn("?", result["overTheMark"][0])
+        self.assertEqual(result["overTheMark"][1], "The canary veto trips on one flake.")
+
+    @unittest.skipUnless(CHROME, "needs Chrome to lay out the page's CSS")
+    def test_page_update_dot_colours_and_pulse(self):
+        page = PAGE.read_text()
+        style = page[page.index("<style>"):page.index("</style>") + len("</style>")]
+        dots = "".join('<span class="updatewrap"><button class="updatedot %s"></button></span>' % kind for kind in ["page pulse", "sessions", "published"])
+        probe = """<pre id="out"></pre>
+<script>
+const root = document.documentElement, dots = [...document.querySelectorAll(".updatedot")];
+const look = (n) => { const s = getComputedStyle(n, "::before"); return [s.backgroundColor, s.animationName, s.animationDuration]; };
+const token = (name) => { const probe = document.createElement("i"); probe.style.color = "var(" + name + ")"; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; };
+const out = {};
+for (const theme of ["light", "dark"]) { root.dataset.theme = theme; out[theme] = { dots: dots.map(look), tokens: ["--accent", "--warn", "--parked"].map(token) }; }
+document.getElementById("out").textContent = JSON.stringify(out);
+</script>"""
+        html = '<!doctype html><html data-theme="light"><head><meta charset="utf-8">' + style + "</head><body>" + dots + probe + "</body></html>"
+        moving, still = self.chrome_probe(html), self.chrome_probe(html, "--force-prefers-reduced-motion")
+        for theme in ["light", "dark"]:
+            got = moving[theme]
+            # Accent, warn and the parked violet, in each theme.
+            self.assertEqual([d[0] for d in got["dots"]], got["tokens"], theme)
+            # Only the dot not opened yet pulses, once every 2 seconds; under reduced motion none does.
+            self.assertEqual([d[1:] for d in got["dots"]], [["updatepulse", "2s"], ["none", "0s"], ["none", "0s"]], theme)
+            self.assertEqual([d[1] for d in still[theme]["dots"]], ["none", "none", "none"], theme)
 
     def test_page_send_waits_for_uploads_and_text_paste_stays_text(self):
         page = PAGE.read_text()
@@ -3758,7 +4203,7 @@ console.log(JSON.stringify({ chip: textOf(chip), labels: [cardLabel(parent), car
         # The line under a result card's title opens its recurring card.
         self.assertEqual(result["back"], ["button", "From W57 Nightly suite, run 2026-12-16 09:00 UTC."])
         self.assertEqual(result["opened"], ["nightly"])
-        self.assertEqual(result["orphan"], [["span", "From a recurring card that is gone, run 2026-12-16 09:00 UTC."]])
+        self.assertEqual(result["orphan"], [["span", "From a card that is gone, run 2026-12-16 09:00 UTC."]])
         # A new card goes on top in the manual order, the highest number first, and a result card above its parent.
         self.assertEqual(result["newest"], ["w58", "w57.2", "w57.1", "w57"])
         self.assertIn('const chip = e.card && hasNumber(e.card) ? el("span", "wno", cardLabel(e.card)) : el("span");', page)
@@ -3792,6 +4237,66 @@ const rowOf = (s) => {
 };
 """
 
+    def test_page_archives_a_done_card_from_its_split_row(self):
+        page = PAGE.read_text()
+        script = self.split_script(page) + "\n".join(page_function(name, page) for name in ["titleArchive", "fail", "clearSendFailure"]) + """
+function archiveIcon() { return new FakeNode("svg"); }
+FakeNode.prototype.setAttribute = function (k, v) { this[k] = v; };
+const SERVER_DOWN = "";
+const writes = [];
+state.db = { doc: (path) => ({ update: async (data) => { writes.push([path, data]); } }) };
+state.error = "";
+const cards = {
+  done: Object.assign({ id: "d", no: 4, title: "Done", state: "done" }, read),
+  running: Object.assign({ id: "r", no: 5, title: "Running", state: "running" }, read),
+  archived: Object.assign({ id: "a", no: 6, title: "Gone", state: "done", archived: true }, read),
+};
+state.streams = Object.values(cards); state.items = [];
+const buttonOf = (row) => row.children[0].children.find(n => n.className === "titlepen titlearchive");
+const shown = Object.fromEntries(Object.entries(cards).map(([name, s]) => [name, !!buttonOf(listRow(s))]));
+const row = listRow(cards.done), b = buttonOf(row);
+const order = row.children[0].children.map(n => typeof n === "string" ? n : n.className);
+let stopped = false;
+(async () => {
+  await b.on.click({ target: b, stopPropagation() { stopped = true; } });
+  const chosenAfter = chosenId;
+  state.canWrite = false; const readOnly = !!buttonOf(listRow(cards.done)); state.canWrite = true;
+  console.log(JSON.stringify({ shown, order, label: [b.tag, b["aria-label"], b.title], stopped, chosenAfter, writes, readOnly }));
+})();
+"""
+        result = self.run_page_code(script)
+        # Only the done card that is not archived has the button, after the title and before the state.
+        self.assertEqual(result["shown"], {"done": True, "running": False, "archived": False})
+        self.assertEqual(result["order"], ["wno", "rowtitle", "titlepen titlearchive", "pill done"])
+        self.assertEqual(result["label"], ["button", "Move to archive", "Move to archive"])
+        # The click archives the card and stops at the button: the row is not chosen.
+        self.assertEqual((result["stopped"], result["chosenAfter"]), (True, ""))
+        self.assertEqual(result["writes"], [["streams/d", {"archived": True}]])
+        self.assertFalse(result["readOnly"])
+
+    @unittest.skipUnless(CHROME, "needs Chrome to lay out the page's CSS")
+    def test_page_archive_button_shows_without_hover(self):
+        """With the page's own CSS and no pointer over anything, the archive button is shown and the pencil is not; in
+        the split list it shows at 200 px and hides below 160 px."""
+        page = PAGE.read_text()
+        style = page[page.index("<style>"):page.index("</style>") + len("</style>")]
+        # The head and the row are buttons on the page, built by script. In markup a button inside a button would end
+        # the outer one, so here they are divs with the same classes.
+        head = ('<div class="stream"><div class="stream-head"><span class="stream-title">Done'
+                '<button class="titlepen" id="pen">P</button><button class="titlepen titlearchive" id="headArchive">A</button></span></div></div>')
+        row = ('<div class="splitrow"><span class="rowline"><span class="rowtitle">Done</span>'
+               '<button class="titlepen titlearchive">A</button><span class="pill done">done</span></span></div>')
+        lists = "".join('<div class="splitlist" data-w="%d" style="width: %dpx">%s</div>' % (w, w, row) for w in (200, 80))
+        probe = """<script>
+const look = (n) => [getComputedStyle(n).opacity, getComputedStyle(n).display];
+document.getElementById("out").textContent = JSON.stringify({
+  pen: look(document.getElementById("pen")), head: look(document.getElementById("headArchive")),
+  rows: [...document.querySelectorAll(".splitlist")].map(list => look(list.querySelector(".titlearchive"))) });
+</script>"""
+        result = self.chrome_probe('<!doctype html><html data-theme="light"><head><meta charset="utf-8">' + style + '</head><body>' + head + lists + '<pre id="out"></pre>' + probe + '</body></html>')
+        # In the row's flex line the button is laid out as a flex item ("flex").
+        self.assertEqual(result, {"pen": ["0", "inline-flex"], "head": ["1", "inline-flex"], "rows": [["1", "flex"], ["1", "none"]]})
+
     def test_page_split_list_rows(self):
         page = PAGE.read_text()
         script = self.split_script(page) + """
@@ -3822,7 +4327,7 @@ console.log(JSON.stringify({ rows, samePill, tips, titleTips }));
         result = self.run_page_code(script)
         rows = result["rows"]
         stamp = ["stream-meta", "12-16 10:00"]
-        self.assertEqual(rows["parked"], {"cls": "splitrow", "id": "row-p", "current": "", "lines": [
+        self.assertEqual(rows["parked"], {"cls": "splitrow st-parked dim", "id": "row-p", "current": "", "lines": [
             [["wno", "W5"], ["rowtitle", "Wait for the review"], ["pill parked", "parked"]],
             ["rowtext", "The patch is sent."],
             [["rowtext", "Parked. Waiting on the review. Due 2026-12-17 09:00 UTC."], stamp]]})
@@ -3831,13 +4336,13 @@ console.log(JSON.stringify({ rows, samePill, tips, titleTips }));
         self.assertEqual(rows["recurring"]["lines"][0][2], ["pill scheduled", "scheduled"])
         self.assertTrue(rows["recurring"]["lines"][1][0][1].startswith("Next run 2026-12-17 09:00 UTC. Repeats daily"), rows["recurring"])
         # A result card: its number under the recurring card's, its ask, its next step. The back line stays in the pane.
-        self.assertEqual(rows["result"], {"cls": "splitrow need", "id": "row-r1", "current": "", "lines": [
-            [["wno", "W57.1"], ["rowtitle", "Nightly suite (W57): run 09:00"], ["pill you", "your move"]],
+        self.assertEqual(rows["result"], {"cls": "splitrow need st-you child", "id": "row-r1", "current": "", "lines": [
+            [["wno", "W57.1"], ["rowtitle", "Nightly suite (W57): run 09:00"], ["pill you", "your move"], ["rowdot", ""]],
             [["rowtext", "Read the failures"], stamp]]})
         # The chosen row is marked, its class the state's alone. No "needs you" and no "new" pill: "your move" and the
         # row's frame say both. A card with nothing next keeps its stamp at the right.
-        self.assertEqual(rows["needsNew"], {"cls": "splitrow need", "id": "row-y", "current": "true", "lines": [
-            [["wno", "W7"], ["rowtitle", "A very long title that the list cuts with an ellipsis"], ["pill you", "your move"]],
+        self.assertEqual(rows["needsNew"], {"cls": "splitrow need st-you", "id": "row-y", "current": "true", "lines": [
+            [["wno", "W7"], ["rowtitle", "A very long title that the list cuts with an ellipsis"], ["pill you", "your move"], ["rowdot", ""]],
             ["rowtext", "Two ways to go."],
             [["rowtext", ""], ["stream-meta", "12-16 11:00"]]]})
         self.assertEqual(rows["sending"]["lines"][0][2], ["pill sending", "sent to Claude"])
@@ -3907,9 +4412,236 @@ console.log(JSON.stringify({ first, clicked, clickTop, clickWrites, clickScrolls
         self.assertEqual((result["archiveOpen"]["chosen"], result["archiveOpen"]["pane"][0][0], result["archiveOpen"]["archive"]), ("z", "z", [[True, "Archive (2)", ["b", "z"]]]))
         self.assertEqual((result["empty"]["chosen"], result["empty"]["pane"]), ("", []))
         self.assertEqual(result["pick"], ["b", "a", ""])
-        # At least 240, at most half the page, in whole pixels.
-        self.assertEqual(result["width"], [240, 400, 600, 300])
+        # At least 56, at most half the page, in whole pixels.
+        self.assertEqual(result["width"], [100, 400, 600, 300])
         self.assertNotIn("reads/", page_function("selectCard", page) + page_function("chooseCard", page) + page_function("listRow", page) + page_function("drawSplit", page))
+
+    def test_page_child_cards_are_indented_and_their_parent_shows_chips(self):
+        page = PAGE.read_text()
+        script = self.split_script(page) + """
+const opened = [], rowsShown = [];
+function openFromLog(s) { opened.push(s.id); }
+function showRow(id) { rowsShown.push(id); }
+const kid = (sub, state, extra) => Object.assign({ id: "c" + sub, no: 20, sub, parent: "p", title: "Child " + sub, state }, read, extra);
+const parent = Object.assign({ id: "p", no: 20, title: "Parent", state: "idle", summary: "The parent's summary." }, read);
+const asks = kid(1, "running"), quiet = kid(2, "idle"), finished = kid(3, "done"), archivedKid = kid(4, "you", { archived: true });
+state.streams = [parent, asks, quiet, finished, archivedKid];
+state.items = [{ id: "i1", stream: "c1", status: "open" }];
+const isChip = (n) => n.className.split(" ")[0] === "childchip";
+const chipsOf = (node) => all(node).filter(isChip).map(n => [n.className, n.children.map(textOf)]);
+expanded.p = false; const closed = renderStream(parent);
+const closedChips = chipsOf(closed.children[0]);
+expanded.p = true; const open = renderStream(parent);
+const lead = open.children.find(n => n.className === "lead");
+const leadParts = lead.children.map(n => n.className);
+all(closed.children[0]).find(isChip).on.click();
+const childCard = renderStream(asks), childRow = listRow(asks), parentRow = listRow(parent), paneCard = renderStream(asks, true);
+// With the home session's tab chosen, a child owned by another session has no chip.
+quiet.owner = "zed"; shownSession = "home"; expanded.p = false;
+const homeTabChips = chipsOf(renderStream(parent).children[0]);
+delete quiet.owner; shownSession = null;
+// Seven children in play: five chips, the newest first, then "+2 more".
+const many = [1, 2, 3, 4, 5, 6, 7].map(n => kid(n, "idle"));
+state.streams = [parent, ...many]; state.items = [];
+expanded.p = false; const manyHead = renderStream(parent).children[0];
+const more = all(manyHead).filter(n => n.className === "childmore").map(textOf);
+const noChildren = all(renderStream(asks).children[0]).filter(n => n.className === "childchips").length;
+console.log(JSON.stringify({ homeTabChips, paneCard: paneCard.className, closedChips, leadParts, openHeadChips: chipsOf(open.children[0]).length, opened, rowsShown,
+  manyLabels: chipsOf(manyHead).map(c => c[1][0]), more, noChildren,
+  childCard: childCard.className, childRow: childRow.className, parentCard: renderStream(parent).className, parentRow: parentRow.className }));
+"""
+        result = self.run_page_code(script)
+        # Two children in play: the newest first; the one with an open ask says so; done and archived ones left out.
+        self.assertEqual(result["closedChips"], [["childchip st-idle", ["W20.2", "idle"]], ["childchip st-you", ["W20.1", "needs you"]]])
+        # On the open card the chips go under the summary, not in the head.
+        self.assertEqual(result["leadParts"], ["stream-line", "childchips"])
+        self.assertEqual(result["openHeadChips"], 0)
+        self.assertEqual((result["opened"], result["rowsShown"]), (["c2"], ["c2"]))
+        self.assertEqual(result["manyLabels"], ["W20.7", "W20.6", "W20.5", "W20.4", "W20.3"])
+        self.assertEqual(result["more"], ["+2 more"])
+        self.assertEqual(result["noChildren"], 0)
+        # A child card and its row carry the indent class; the parent's do not.
+        self.assertEqual(result["childCard"].split(), ["stream", "need", "st-running", "child"])
+        self.assertEqual(result["childRow"].split(), ["splitrow", "need", "st-running", "child"])
+        self.assertNotIn("child", result["parentCard"].split() + result["parentRow"].split())
+        self.assertIn(".stream.child, .splitrow.child { position: relative; margin-left: 12px; }", page)
+        # The split view's pane does not indent its card.
+        self.assertEqual(result["paneCard"].split(), ["stream", "need", "st-running"])
+        # Chips follow the session tab shown: the child of another session is left out.
+        self.assertEqual(result["homeTabChips"], [["childchip st-you", ["W20.1", "needs you"]]])
+
+    def test_page_parked_and_done_cards_are_dim_unless_due_or_news(self):
+        page = PAGE.read_text()
+        script = self.split_script(page) + """
+const unread = { updatedAt: "2026-12-16T11:00:00Z", readAt: "2026-12-16T10:00:00Z" };
+const cards = {
+  parked: Object.assign({ id: "p", state: "parked", waitingOn: "a run", atDue: "check", due: "2026-12-17T09:00:00Z" }, read),
+  overdue: Object.assign({ id: "o", state: "parked", waitingOn: "a run", atDue: "check", due: "2026-12-15T09:00:00Z" }, read),
+  parkedNews: Object.assign({ id: "n", state: "parked", waitingOn: "a run", atDue: "check", due: "2026-12-17T09:00:00Z" }, unread),
+  scheduled: Object.assign({ id: "r", state: "parked", due: "2026-12-17T09:00:00Z", repeat: { every: "daily", at: "09:00", tz: "UTC" } }, read),
+  done: Object.assign({ id: "d", state: "done" }, read),
+  doneNews: Object.assign({ id: "dn", state: "done" }, unread),
+  idle: Object.assign({ id: "i", state: "idle" }, read),
+  odd: Object.assign({ id: "x", state: "waiting" }, read),
+};
+state.streams = Object.values(cards); state.items = [];
+const out = {};
+for (const [name, s] of Object.entries(cards)) { expanded[s.id] = false; out[name] = [renderStream(s).className, listRow(s).className]; }
+console.log(JSON.stringify(out));
+"""
+        result = self.run_page_code(script)
+        dim = {name: ["dim" in card.split(), "dim" in row.split()] for name, (card, row) in result.items()}
+        self.assertEqual(dim, {"parked": [True, True], "overdue": [False, False], "parkedNews": [False, False], "scheduled": [True, True],
+                               "done": [True, True], "doneNews": [False, False], "idle": [False, False], "odd": [False, False]})
+        # One state class per card, a state not in the order going with idle.
+        self.assertEqual(result["odd"][0].split(), ["stream", "st-idle"])
+        self.assertEqual(result["overdue"][0].split(), ["stream", "st-parked"])
+        self.assertIn(".stream.dim .stream-title, .splitrow.dim .rowtitle { color: var(--muted); }", page)
+
+    def test_page_a_parked_card_that_comes_due_is_drawn_again(self):
+        page = PAGE.read_text()
+        script = self.page_helpers(page) + page_function("cameDue", page) + """
+const now = Date.UTC(2026, 11, 17, 12, 0, 0), at = (s) => new Date(now + s * 1000).toISOString();
+const streams = [{ id: "p", state: "parked", due: at(3) }, { id: "old", state: "parked", due: at(-60) }, { id: "gone", state: "parked", due: at(2), archived: true }];
+console.log(JSON.stringify([cameDue(streams, now, now + 1000), cameDue(streams, now, now + 4000), cameDue(streams, now + 4000, now + 34000),
+  cameDue([{ id: "i", state: "idle", due: at(3) }], now, now + 4000)]));
+"""
+        # Not yet due; due 3 s later, after the last drawing; already drawn since; not parked.
+        self.assertEqual(self.run_page_code(script), [False, True, False, False])
+        tick = page_function("tick", page)
+        self.assertIn("if (cameDue(state.streams || [], drawnAt, Date.now())) render();", tick)
+        self.assertIn("drawnAt = Date.now();", page_function("render", page))
+
+    def test_page_split_list_width_goes_down_to_56_and_is_kept(self):
+        page = PAGE.read_text()
+        kept = next(line for line in page.splitlines() if line.startswith('try { const kept = Number(localStorage.getItem("board-split-width"))'))
+        script = self.FAKE_DOM + "\n".join(line for line in page.splitlines() if line.startswith("const LIST_MIN_WIDTH")) + "\n" + "\n".join(page_function(name, page) for name in ["splitWidth", "setListWidth", "keepChoice"]) + """
+const stored = {};
+globalThis.localStorage = { getItem: (k) => k in stored ? stored[k] : null, setItem: (k, v) => { stored[k] = String(v); }, removeItem: (k) => { delete stored[k]; } };
+const box = () => { const props = {}; return { props, style: { setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; } }, getBoundingClientRect: () => ({ width: 1200 }) }; };
+const pageZoom = () => 1;
+let split = box();
+document.getElementById = (id) => id === "split" ? split : null;
+setListWidth(10);  // a drag past the end
+const dragged = [split.props["--list-w"], stored["board-split-width"]];
+split = box();     // the page loaded again
+""" + kept + """
+console.log(JSON.stringify({ dragged, reloaded: split.props["--list-w"] }));
+"""
+        result = self.run_page_code(script)
+        self.assertEqual(result, {"dragged": ["56px", "56"], "reloaded": "56px"})
+        self.assertIn("grid-template-columns: clamp(56px, var(--list-w, calc(100% / 3)), 50%) 14px minmax(0, 1fr);", page)
+
+    @unittest.skipUnless(CHROME, "needs Chrome to lay out the page's CSS")
+    def test_page_split_list_rows_by_list_width(self):
+        """The rows listRow draws, laid out by Chrome in lists 300, 200, 80 and 56 px wide, with the page's own CSS."""
+        page = PAGE.read_text()
+        script = self.split_script(page) + """
+const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const html = (n) => typeof n === "string" ? esc(n) : "<" + n.tag + ' class="' + esc(n.className) + '" title="' + esc(n.title) + '">' + n.children.map(html).join("") + "</" + n.tag + ">";
+const unread = { updatedAt: "2026-12-16T11:00:00Z", readAt: "2026-12-16T10:00:00Z" };
+const cards = [
+  Object.assign({ id: "run", no: 3, title: "A running card with a long title", state: "running", summary: "Its summary.", next: "Its next step" }, read),
+  Object.assign({ id: "you", no: 12, title: "Needs you", state: "you", summary: "Two ways to go." }, read),
+  Object.assign({ id: "kid", no: 12, sub: 1, parent: "you", title: "A child", state: "idle" }, read),
+  Object.assign({ id: "nonum", title: "No number", state: "blocked" }, read),
+  Object.assign({ id: "park", no: 5, title: "Parked", state: "parked", waitingOn: "a run", atDue: "check", due: "2026-12-20T09:00:00Z" }, read),
+  Object.assign({ id: "news", no: 6, title: "Idle with news", state: "idle" }, unread),
+  Object.assign({ id: "big", no: 123, sub: 12, parent: "x", title: "A deep child", state: "idle" }, read),
+  Object.assign({ id: "small", no: 20, sub: 1, parent: "y", title: "A child that asks", state: "running" }, read),
+];
+state.streams = cards; state.items = ["you", "big", "small"].map((stream, n) => ({ id: "i" + n, stream, status: "open" }));
+console.log(JSON.stringify(cards.map(s => html(listRow(s))).join("")));
+"""
+        rows = self.run_page_code(script)
+        style = page[page.index("<style>"):page.index("</style>") + len("</style>")]
+        log = ('<section id="logSec"><details class="fold" id="logFold" open><summary id="logSum">Log (3)</summary><div class="logdays" id="log">'
+               '<div class="logrow"><time>10:00</time><span class="wno">W3</span><span class="logwho">Claude</span><span class="logtxt">A long log line that does not wrap</span></div></div></details></section>')
+        probe = """
+<script>
+const visible = (n) => !!n && getComputedStyle(n).display !== "none" && n.getClientRects().length > 0;
+const box = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+const out = { lists: {}, palettes: {} };
+for (const list of document.querySelectorAll(".splitlist")) {
+  out.lists[list.dataset.w] = { sideways: list.scrollWidth > list.clientWidth, rows: [...list.querySelectorAll(".splitrow")].map(row => {
+    const no = row.querySelector(".wno"), dot = row.querySelector(".rowdot"), style = getComputedStyle(row);
+    return {
+      shown: ["wno", "rowtitle", "pill", "rowdot", "rowtext", "stream-meta"].filter(c => [...row.querySelectorAll("." + c)].some(visible)),
+      height: Math.round(row.getBoundingClientRect().height),
+      edge: style.borderLeftColor, frame: style.borderTopColor,
+      number: no ? getComputedStyle(no).color : "", numberText: no ? no.innerText : "",
+      numberBox: no ? box(no) : null, dotBox: visible(dot) ? box(dot) : null,
+      inner: [row.getBoundingClientRect().left + parseFloat(style.borderLeftWidth), row.getBoundingClientRect().right - parseFloat(style.borderRightWidth)] }; }) };
+}
+// The parked and the idle row of the 80 px list in each palette, light and dark.
+const root = document.documentElement, list80 = document.querySelector('.splitlist[data-w="80"]').querySelectorAll(".splitrow");
+for (const palette of ["slate", "paper", "ocean", "contrast"]) for (const theme of ["light", "dark"]) {
+  if (palette === "slate") delete root.dataset.palette; else root.dataset.palette = palette;
+  root.dataset.theme = theme;
+  const color = (n, prop) => getComputedStyle(n)[prop];
+  out.palettes[palette + "-" + theme] = { parkedNumber: color(list80[4].querySelector(".wno"), "color"), idleNumber: color(list80[2].querySelector(".wno"), "color"),
+    parkedEdge: color(list80[4], "borderLeftColor"), idleEdge: color(list80[2], "borderLeftColor"), dimFrame: color(list80[4], "borderTopColor"),
+    line: getComputedStyle(root).getPropertyValue("--line").trim(), muted: getComputedStyle(root).getPropertyValue("--muted").trim() };
+}
+root.dataset.theme = "light"; delete root.dataset.palette;
+out.colors = Object.fromEntries(["--accent", "--warn", "--muted", "--line", "--parked"].map(v => [v, getComputedStyle(root).getPropertyValue(v).trim()]));
+document.getElementById("out").textContent = JSON.stringify(out);
+</script>"""
+        lists = "".join('<div class="splitlist" data-w="%d" style="width: %dpx">%s%s</div>' % (w, w, rows, log) for w in (300, 200, 80, 56))
+        folder = Path(tempfile.mkdtemp(prefix="board-chrome-"))
+        try:
+            (folder / "rows.html").write_text('<!doctype html><html data-theme="light"><head><meta charset="utf-8">' + style + '</head><body>' + lists + '<pre id="out"></pre>' + probe + '</body></html>')
+            dumped = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-first-run", "--use-mock-keychain", "--password-store=basic",
+                                     "--user-data-dir=" + str(folder / "profile"), "--dump-dom", (folder / "rows.html").as_uri()],
+                                    capture_output=True, text=True, timeout=60).stdout
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        found = re.search(r'<pre id="out">(.*?)</pre>', dumped, re.S)
+        self.assertTrue(found, dumped[-500:])
+        result = json.loads(found.group(1).replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">"))
+        lists = result["lists"]
+        numbered, asks = [True, True, True, False, True, True, True, True], [False, True, False, False, False, False, True, True]
+        full = ["wno", "rowtitle", "pill", "rowtext", "stream-meta"]
+        expected = {
+            # Wide: the full row as before, the dot hidden (the pill says it).
+            "300": [full if n else full[1:] for n in numbered],
+            # 160 to 240: number and title, the dot on a card with an open ask.
+            "200": [(["wno"] if n else []) + ["rowtitle"] + (["rowdot"] if a else []) for n, a in zip(numbered, asks)],
+            # Below 160: the number alone with the dot; a card without a number keeps its title.
+            "80": [(["wno"] if n else ["rowtitle"]) + (["rowdot"] if a else []) for n, a in zip(numbered, asks)],
+        }
+        expected["56"] = expected["80"]
+        for w in ("300", "200", "80", "56"):
+            self.assertEqual([row["shown"] for row in lists[w]["rows"]], expected[w], w)
+            # The Log never makes the list scroll sideways.
+            self.assertFalse(lists[w]["sideways"], w)
+        # Every row as high as the others at each narrow step.
+        for w in ("200", "80", "56"):
+            self.assertEqual(len({row["height"] for row in lists[w]["rows"]}), 1, lists[w]["rows"])
+        hex_rgb = lambda h: "rgb(%d, %d, %d)" % tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+        colors = {k: hex_rgb(v) for k, v in result["colors"].items()}
+        # The left edge in the state's colour at every width; an idle card with news keeps the plain edge.
+        for w in ("300", "200", "80"):
+            rows_w = lists[w]["rows"]
+            self.assertEqual([rows_w[0]["edge"], rows_w[1]["edge"], rows_w[5]["edge"]], [colors["--accent"], colors["--warn"], colors["--line"]])
+        # Below 160 the number is tinted (idle: muted) and loses its "W"; it keeps the "W" above.
+        self.assertEqual([row["number"] for row in lists["80"]["rows"][:3]], [colors["--accent"], colors["--warn"], colors["--muted"]])
+        self.assertEqual(lists["80"]["rows"][4]["number"], colors["--parked"])
+        self.assertEqual([lists["300"]["rows"][6]["numberText"], lists["56"]["rows"][6]["numberText"], lists["56"]["rows"][7]["numberText"]], ["W123.12", "123.12", "20.1"])
+        # At the minimum width a child's number fits whole inside its row and the open-ask dot does not touch it.
+        for row in lists["56"]["rows"][6:8]:
+            left, top, right, bottom = row["numberBox"]
+            self.assertGreaterEqual(left, row["inner"][0], row)
+            self.assertLessEqual(right, row["inner"][1], row)
+            d_left, d_top, d_right, d_bottom = row["dotBox"]
+            self.assertTrue(d_right <= left or d_left >= right or d_bottom <= top or d_top >= bottom, row)
+        # In every palette, light and dark: the parked number and edge differ from the idle ones, and a dimmed card
+        # keeps its frame in the line colour.
+        for name, p in result["palettes"].items():
+            self.assertNotEqual(p["parkedNumber"], p["idleNumber"], name)
+            self.assertNotEqual(p["parkedNumber"], hex_rgb(p["muted"]), name)
+            self.assertNotEqual(p["parkedEdge"], p["idleEdge"], name)
+            self.assertEqual(p["dimFrame"], hex_rgb(p["line"]), name)
 
     def test_page_split_render_keeps_the_list_scroll_and_shows_a_fallback_at_its_top(self):
         page = PAGE.read_text()
@@ -3920,7 +4652,7 @@ let dragging = false;
 state.loaded = COLLECTIONS.length; state.error = "";
 const noop = () => {};
 const readingAnchor = () => null, liveCards = () => [], drawView = noop, watchCardParts = noop, drawSessionTabs = noop, renderBar = noop, drawSessionChoice = noop, renderLog = noop;
-const chosenSession = () => null, inSession = () => true, liveOrder = (cards) => cards.slice(), splitShown = () => true;
+const chosenSession = () => null, liveOrder = (cards) => cards.slice(), splitShown = () => true;
 const fixed = { err: new FakeNode("div"), archiveSec: new FakeNode("section"), archiveSum: new FakeNode("summary"), archive: new FakeNode("div") };
 const find = (n, id) => { if (n.id === id) return n; for (const c of n.children) if (c instanceof FakeNode) { const f = find(c, id); if (f) return f; } return null; };
 document.getElementById = (id) => ({ splitList: list, streams: pane, splitPane: pane, archiveFold, logSec })[id] || fixed[id] || find(list, id) || find(pane, id);
@@ -3953,7 +4685,7 @@ console.log(JSON.stringify({ update, fallback }));
     def test_page_split_view_toggle(self):
         page = PAGE.read_text()
         consts = [line for line in page.splitlines() if line.startswith("const VIEWS")]
-        script = "\n".join(consts) + "\n" + "\n".join(page_function(name, page) for name in ["storedChoice", "keepChoice", "splitShown", "drawView", "setView"]) + """
+        script = "\n".join(consts) + "\n" + "\n".join(page_function(name, page) for name in ["storedChoice", "keepChoice", "splitShown", "drawView", "setView"]) + self.TEAM_STUBS + """
 const stored = {};
 globalThis.localStorage = { getItem: (k) => k in stored ? stored[k] : null, setItem: (k, v) => { stored[k] = String(v); } };
 const nodes = {};
@@ -3997,7 +4729,7 @@ console.log(JSON.stringify({ start, split, narrow, back, reload, unknown }));
         self.assertIn("const SPLIT_MIN_PAGE = 720;", page)
         self.assertIn("fitHeader(); followSplitFit(); showMenu(true);", page)
         self.assertIn(':root[data-view="split"] .wrap { max-width: none; }', page)
-        self.assertIn("clamp(240px, var(--list-w, calc(100% / 3)), 50%)", page)
+        self.assertIn("clamp(56px, var(--list-w, calc(100% / 3)), 50%)", page)
         self.assertIn("if (split) fellBack = drawSplit(live, old); else sb.replaceChildren(...live.map(s => renderStream(s)));", page)
         # map() passes the index second, which renderStream would take for inPane.
         self.assertNotIn("map(renderStream)", page)
@@ -4031,7 +4763,7 @@ const target = { isConnected: true, getBoundingClientRect: () => rect(1000, 40),
 const talkBox = { firstElementChild: { id: "t1", getBoundingClientRect: () => rect(300, 20) } }, lineAfter = { getBoundingClientRect: () => rect(420, 20) };
 globalThis.document = { documentElement: { dataset: {} }, getElementById: (id) => ({ "head-a": head, splitPane: pane, pageHead, "talk-a": talkBox, t1: lineAfter })[id] || null };
 const tabs = { a: "talk" };
-const chatOf = () => ({ first: "" }), chatLines = () => [], chatStart = () => 0;
+const chatOf = () => ({ first: "" }), chatLines = () => [], cardEntries = () => [], chatStart = () => 0;
 function render() {}
 const run = async () => {
   const out = {};
@@ -4075,7 +4807,7 @@ run();
                      ':root[data-view="split"] .pagehead.sticky { padding-bottom: 0; }',
                      ':root[data-view="split"] header.top { padding-bottom: 6px; }',
                      '.split.on .splitpane { overflow-y: auto; min-height: 0; --head-h: 0px; }',
-                     '.splitlist { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; padding: 1px; }']:
+                     '.splitlist { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; padding: 1px; container: splitlist / inline-size; }']:
             self.assertIn(rule, page)
         self.assertNotIn(".splitlist, .splithandle { position: sticky", page)
         # render keeps the pane's scroll, and reads no anchor there; a log line leaves the list where it is.
@@ -5203,7 +5935,7 @@ class MetersSetupTest(BoardTest):
     def test_no_settings_file(self):
         result = self.setup_cli("--yes")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(self.settings.read_text()), {"statusLine": {"type": "command", "command": board.OUR_COMMAND}})
+        self.assertEqual(json.loads(self.settings.read_text()), {"statusLine": {"type": "command", "command": agent_claude.STATUS_LINE_COMMAND}})
         self.assertTrue((self.folder / "board_meters.py").exists() and (self.folder / "statusline.py").exists())
         self.assertFalse((self.folder / "wrapped.json").exists())
         self.assertEqual(self.backups(), [])
@@ -5217,7 +5949,7 @@ class MetersSetupTest(BoardTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         after = json.loads(self.settings.read_text())
         self.assertEqual(list(after), ["model", "permissions", "env", "statusLine"])
-        self.assertEqual(after["statusLine"], {"type": "command", "command": board.OUR_COMMAND})
+        self.assertEqual(after["statusLine"], {"type": "command", "command": agent_claude.STATUS_LINE_COMMAND})
         self.assertTrue(self.settings.read_text().endswith("}\n") and '\n  "model": "opus",' in self.settings.read_text())
         self.assertEqual([b.read_text() for b in self.backups()], [original])
         self.assertIn("  from: none", result.stdout)
@@ -5231,7 +5963,7 @@ class MetersSetupTest(BoardTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         after = json.loads(self.settings.read_text())
         self.assertEqual(list(after), ["a", "statusLine", "z"])
-        self.assertEqual(after["statusLine"], {"type": "command", "command": board.OUR_COMMAND, "padding": 2})
+        self.assertEqual(after["statusLine"], {"type": "command", "command": agent_claude.STATUS_LINE_COMMAND, "padding": 2})
         self.assertEqual((after["a"], after["z"]), (1, [1, {"b": "é"}]))
         self.assertEqual(json.loads((self.folder / "wrapped.json").read_text()), {"type": "command", "command": "echo hi", "padding": 2})
         self.assertIn(board.OLD_LINE_NOTE, result.stdout)
@@ -5252,12 +5984,12 @@ class MetersSetupTest(BoardTest):
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("set up already", again.stdout)
         self.assertEqual((self.settings.read_text(), self.backups()), (settings_before, backups_before))
-        self.assertEqual((self.folder / "statusline.py").read_text(), board.STATUS_LINE_SCRIPT)
+        self.assertEqual((self.folder / "statusline.py").read_text(), agent_claude.STATUS_LINE_SCRIPT)
         self.assertEqual(json.loads((self.folder / "wrapped.json").read_text())["command"], "echo hi")
 
     def test_any_spelling_of_ours_is_never_wrapped(self):
         spellings = ["python3 $HOME/.claude/river-board/statusline.py", "python3 " + str(self.home) + "/.claude/river-board/statusline.py",
-                     board.OUR_COMMAND + " | head -1"]
+                     agent_claude.STATUS_LINE_COMMAND + " | head -1"]
         for command in spellings:
             with self.subTest(command=command):
                 original = json.dumps({"statusLine": {"type": "command", "command": command}})
@@ -5311,16 +6043,17 @@ class MetersSetupTest(BoardTest):
         self.assertEqual((self.settings.read_text(), self.backups(), self.folder.exists()), (original, [], False))
         self.assertEqual(self.setup_cli(answer="y\n").returncode, 0)
         changed = self.settings.read_text()
-        self.assertIn(board.OUR_COMMAND, changed)
+        self.assertIn(agent_claude.STATUS_LINE_COMMAND, changed)
         self.assertIn("Nothing changed.", self.setup_cli("--undo", answer="\n").stdout)
         self.assertEqual(self.settings.read_text(), changed)
 
     def test_a_change_while_prompting_is_not_lost(self):
         self.given_settings('{"a": 1}')
         self.assertIn("changed while you were answering", self.setup_in_process(False, '{"a": 2}'))
-        self.assertEqual((self.settings.read_text(), self.backups(), self.folder.exists()), ('{"a": 2}', [], False))
+        # The change is checked under the lock, whose file is all the folder holds.
+        self.assertEqual((self.settings.read_text(), self.backups(), [path.name for path in self.folder.iterdir()]), ('{"a": 2}', [], ["settings.lock"]))
         self.assertEqual(self.setup_cli("--yes").returncode, 0)
-        changed = json.dumps({"a": 3, "statusLine": {"type": "command", "command": board.OUR_COMMAND}})
+        changed = json.dumps({"a": 3, "statusLine": {"type": "command", "command": agent_claude.STATUS_LINE_COMMAND}})
         self.assertIn("changed while you were answering", self.setup_in_process(True, changed))
         self.assertEqual((self.settings.read_text(), len(self.backups())), (changed, 1))
 
@@ -5347,7 +6080,7 @@ class MetersSetupTest(BoardTest):
         self.settings.symlink_to(real)
         self.assertEqual(self.setup_cli("--yes").returncode, 0)
         self.assertTrue(self.settings.is_symlink())
-        self.assertEqual(json.loads(real.read_text())["statusLine"]["command"], board.OUR_COMMAND)
+        self.assertEqual(json.loads(real.read_text())["statusLine"]["command"], agent_claude.STATUS_LINE_COMMAND)
         self.assertEqual(real.stat().st_mode & 0o777, 0o600)
         self.assertEqual(list(real.parent.iterdir()), [real])
 

@@ -8,8 +8,9 @@ token. The file stays after the server ends, so the next server takes the same t
 free, and an open page reconnects by itself. Every document is one file, <project>/.claude/board/data/<collection>/<id>.json, holding
 {"id", "data", "version"}. The server is the only writer. A write with a stale `if_version` is refused.
 
-At every start it also lists the board in the user's registry of boards, ~/.claude/river-board/boards/ (or
-$RIVER_BOARD_HOME/boards/ when that is set), so a session in another folder can find it and join it.
+At every start it also lists the board in the user's registry of boards, boards/ in the agent's river-board folder
+(agent_claude.river_board_folder) or in $RIVER_BOARD_HOME when that is set, so a session in another folder can find
+it and join it.
 
 The page and board.py read the documents over HTTP and get every change on one event stream. The server ends by
 itself after the idle time with no page open and no waiter connected. board.py starts it when it is not running,
@@ -37,9 +38,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+import agent
 import board_explain
 import board_hooks
 import board_platform
+import board_team
+import board_updates
+from board_cards import Refused, move_under_writes, whole
 from snapshot import COLLECTIONS as SNAPSHOT_COLLECTIONS, DOC_ID
 
 # The server also keeps two collections that stay on this machine and off every generic channel: `turns` (the text of
@@ -161,8 +166,26 @@ STAND_IN = """
     // The turns that wrote lines on the card, for "Full text": [{id, sid, start, end, text, lines}].
     turns: async (stream) => (await call("GET", "/api/turns?stream=" + encodeURIComponent(stream))).turns,
     ping: () => call("GET", "/api/ping"),
+    // The version of the server that served this page, to tell when a newer server runs and the page needs a reload.
+    version: __VERSION__,
+    // The changelog's released versions, newest first: [{title, version, date, lines}].
+    changelog: async () => (await call("GET", "/api/changelog")).entries,
     // Ends the waiter of the session whose tab the person closed, when one is connected.
     endWaiter: (session) => call("POST", "/api/end-waiter", { session }),
+    // The team (see board_team.py): the link's state and the roster, and the person's team actions. The member token
+    // stays with the board's server.
+    team: {
+      info: () => call("GET", "/api/team"),
+      invites: () => call("GET", "/api/team/invites"),
+      join: (body) => call("POST", "/api/team/join", body),
+      leave: () => call("POST", "/api/team/leave", {}),
+      invite: (body) => call("POST", "/api/team/invite", body),
+      send: (body) => call("POST", "/api/team/send", body),
+      reply: (body) => call("POST", "/api/team/reply", body),
+      take: (body) => call("POST", "/api/team/take", body),
+      done: (body) => call("POST", "/api/team/done", body),
+    },
+    moveUnder: (card, parent) => call("POST", "/api/move-under", { card, parent }),
     // Uploads a pasted or dropped file as it is, and gives back {id, name, type, size}. The server checks its size.
     async attach(file) {
       const headers = { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name || ""), "X-Board-Token": TOKEN };
@@ -176,14 +199,6 @@ STAND_IN = """
   };
 })();
 """
-
-
-class Refused(Exception):
-    """A request the server turns down, with the HTTP status to answer."""
-
-    def __init__(self, status, message):
-        super().__init__(message)
-        self.status = status
 
 
 def merge(base, patch):
@@ -241,10 +256,6 @@ def is_zone(name):
     return isinstance(name, str) and name.strip() != "" and (zones is None or name in zones)
 
 
-def whole(value):
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
 # A recurring card's `repeat`: each known key with the test its value must pass when it is not null.
 REPEAT_KEYS = {
     "every": lambda v: v in ("hours", "daily", "weekly"),
@@ -259,6 +270,7 @@ REPEAT_KEYS = {
     "runStartedAt": lambda v: iso_utc(v) is not None,
     "missed": lambda v: whole(v) and v >= 0,
     "lastSub": lambda v: whole(v) and v >= 0,
+    "by": lambda v: v == "server",  # a card the server runs itself, not a session: the morning digest
 }
 # The keys each kind of schedule needs, besides every and tz.
 REPEAT_NEEDS = {"hours": ["hours"], "daily": ["at"], "weekly": ["day", "at"]}
@@ -273,7 +285,7 @@ def repeat_problem(repeat):
         return "repeat has keys it does not know: " + ", ".join(unknown)
     bad = [key for key, value in repeat.items() if value is not None and not REPEAT_KEYS[key](value)]
     if bad:
-        return "repeat has bad values for " + ", ".join(bad) + " (every: hours, daily or weekly; hours: a whole number from 1; at: HH:MM; day: 0 (Monday) to 6; tz: a zone name this machine knows, such as Europe/London; paused and running: true or false; lastRunAt and runStartedAt: ISO UTC; missed and lastSub: whole numbers from 0)"
+        return "repeat has bad values for " + ", ".join(bad) + " (every: hours, daily or weekly; hours: a whole number from 1; at: HH:MM; day: 0 (Monday) to 6; tz: a zone name this machine knows, such as Europe/London; paused and running: true or false; lastRunAt and runStartedAt: ISO UTC; missed and lastSub: whole numbers from 0; by: server)"
     missing = [key for key in ["every", "tz"] + REPEAT_NEEDS.get(repeat.get("every"), []) if repeat.get(key) is None]
     if missing:
         return "repeat needs " + ", ".join(missing) + " for a schedule of every " + str(repeat.get("every"))
@@ -339,10 +351,13 @@ def is_session_labels(data):
             and all(isinstance(label, str) and 1 <= len(label) <= 20 for label in labels.values()))
 
 
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+
+
 def plugin_version():
     """The plugin's version from .claude-plugin/plugin.json, two folders above this skill's folder, or None."""
     try:
-        manifest = Path(__file__).resolve().parents[2] / ".claude-plugin" / "plugin.json"
+        manifest = PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
         return json.loads(manifest.read_text(encoding="utf-8")).get("version")
     except (OSError, ValueError, AttributeError):
         return None
@@ -356,30 +371,41 @@ def version_key(text):
         return None
 
 
-def reaches_project(entry, project):
-    """True when an install reaches the sessions in this project folder: a user install reaches every folder, a
-    project or local install only the folder it names in projectPath."""
-    if entry.get("scope") == "user":
-        return True
-    project_path = entry.get("projectPath")
-    return entry.get("scope") in ("project", "local") and isinstance(project_path, str) and Path(project_path).resolve() == project
-
-
 def installed_version(project):
-    """The highest river-board version Claude Code has installed for the sessions in this project folder (resolved),
-    from ~/.claude/plugins/installed_plugins.json, or None when the file is missing, unreadable or lists none. The
-    file has a list of installs (one per scope) under each "<plugin>@<marketplace>" id, and the marketplace name
-    differs between machines. An install in another project does not count: the note would show on every board and
-    never clear. The file is read on every ask: an update or an auto-update rewrites it while this server runs. Any
-    unexpected shape gives None, since the ping that carries this must always answer."""
-    path = Path.home() / ".claude" / "plugins" / "installed_plugins.json"
-    try:
-        plugins = json.loads(path.read_text(encoding="utf-8"))["plugins"]
-        installs = [entry for plugin_id, entries in plugins.items() if plugin_id.startswith("river-board@") for entry in entries]
-        versions = [entry["version"] for entry in installs if reaches_project(entry, project) and version_key(entry.get("version")) is not None]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None
-    return max(versions, key=version_key, default=None)
+    """The highest river-board version the agent has installed for the sessions in this project folder (resolved), as
+    the agent adapter lists the installs (agent_claude.installs), or None when it lists none. An install in another
+    project does not count: the note would show on every board and never clear. The installs are read on every ask: an
+    update or an auto-update rewrites them while this server runs. Any unexpected shape gives None, since the ping that
+    carries this must always answer."""
+    install = highest_install(project)
+    return install[1]["version"] if install else None
+
+
+def highest_install(project):
+    """The install installed_version reads, as (marketplace name, entry), or None. The entry has `version`, and
+    `installPath` when the agent wrote one."""
+    reaching = [(market, entry) for market, entry in agent.current().installs(project) if version_key(entry.get("version")) is not None]
+    return max(reaching, key=lambda install: version_key(install[1]["version"]), default=None)
+
+
+def changelog(project, published):
+    """The newest changelog this server can read, as board_updates.changelog_entries gives it: its own CHANGELOG.md,
+    the installed copy's when Claude Code installed a newer one, or the published one the update check kept. Newest
+    is the one whose first version is highest."""
+    paths = [PLUGIN_ROOT / "CHANGELOG.md"]
+    install = highest_install(project)
+    if install and isinstance(install[1].get("installPath"), str):
+        paths.append(Path(install[1]["installPath"]) / "CHANGELOG.md")
+    texts = []
+    for path in paths:
+        try:
+            texts.append(path.read_text(encoding="utf-8"))
+        except OSError:
+            pass
+    if published and isinstance(published.get("changelog"), str):
+        texts.append(published["changelog"])
+    versions = [board_updates.changelog_entries(text) for text in texts]
+    return max(versions, key=lambda entries: version_key(entries[0]["version"]) if entries else (), default=[])
 
 
 class Store:
@@ -404,6 +430,8 @@ class Store:
         if not isinstance(self.claude_ids, dict):
             self.claude_ids = {}
         self.quiet_since = time.monotonic()
+        # Called with each card a write moves into done (not a restore): the team link tells the hub (board_team.py).
+        self.on_card_done = None
         for name in COLLECTIONS:
             folder = data_dir / name
             folder.mkdir(parents=True, exist_ok=True)
@@ -425,7 +453,17 @@ class Store:
 
     def write(self, writes, restore=False):
         with self.lock:
-            planned = [self.plan(write, restore) for write in writes]
+            # Each write is checked against the cards as the writes before it in the batch leave them, so a batch can
+            # renumber a card and its children together (see move_under_writes).
+            planned, cards = [], dict(self.docs["streams"])
+            for write in writes:
+                planned.append(self.plan(write, restore, cards))
+                if planned[-1][0] == "streams":
+                    collection, doc_id, doc = planned[-1]
+                    if doc is None:
+                        cards.pop(doc_id, None)
+                    else:
+                        cards[doc_id] = doc
             named = [(collection, doc_id.lower()) for collection, doc_id, _ in planned]
             if len(named) != len(set(named)):
                 raise Refused(400, "a batch may name a document only once (ids that differ only in case count as one)")
@@ -439,9 +477,14 @@ class Store:
                 raise Refused(500, "the batch was not applied: " + str(error))
             for collection in dict.fromkeys(collection for collection, _, _ in planned if collection in SNAPSHOT_COLLECTIONS):
                 self.broadcast(event_text("docs", {"collection": collection, "docs": self.listing(collection)}))
+            finished = [doc for (collection, _, before), (_, _, doc) in zip(done, planned)
+                        if collection == "streams" and doc and doc["data"].get("state") == "done" and (before or {"data": {}})["data"].get("state") != "done"]
+            if self.on_card_done and not restore:
+                for doc in finished:
+                    self.on_card_done(doc)
         return [{"id": doc_id, "version": doc["version"] if doc else None} for _, doc_id, doc in planned]
 
-    def plan(self, write, restore=False):
+    def plan(self, write, restore=False, cards=None):
         """The document one write leads to, or None for a delete. Refuses a bad write or a stale if_version. A restore
         skips the parking, schedule and result card checks, since a snapshot keeps cards as they were saved."""
         op, collection = write.get("op"), write.get("collection")
@@ -487,7 +530,7 @@ class Store:
             if problem:
                 raise Refused(400, collection + "/" + doc_id + ": " + problem)
         if collection == "streams" and not restore and any(key in write["data"] for key in ("no", "sub", "parent")):
-            problem = child_problem(data, self.docs["streams"])
+            problem = child_problem(data, self.docs["streams"] if cards is None else cards)
             if problem:
                 raise Refused(400, collection + "/" + doc_id + ": " + problem)
         # A write of a card's blocks (its Updates and findings) stamps when they were written, so `board.py check` can
@@ -717,11 +760,29 @@ class Handler(BaseHTTPRequestHandler):
             self.send_events(role, query.get("session", [""])[0], query.get("claude_session", [""])[0])
         elif url.path == "/api/ping":
             # `board` is this plugin's board.py, for the page's "Run once: python3 <board.py> meters-setup".
-            # `installed` is the newest river-board Claude Code has installed, for the page's note when it is newer
-            # than `version`, the version of this running server.
+            # `installed` is the newest river-board Claude Code has installed, and `published` the newest its
+            # marketplace publishes (see board_updates), for the page's update dot when either is above `version`, the
+            # version of this running server.
+            install = highest_install(self.server.project)
+            published = board_updates.published(install[0]) if install else None
             self.send_json(200, {"pages": store.count("page"), "waiters": store.count("waiter"), "sessions": store.waiting_sessions(),
                                  "version": self.server.version, "board": str(PAGE.resolve().with_name("board.py")),
-                                 "installed": installed_version(self.server.project)})
+                                 "installed": install[1]["version"] if install else None,
+                                 "published": published["version"] if published else None, "team": self.server.team.info()})
+        elif url.path == "/api/changelog":
+            install = highest_install(self.server.project)
+            self.send_json(200, {"entries": changelog(self.server.project, board_updates.published(install[0]) if install else None)})
+        elif url.path == "/api/team":
+            # The link's state, and the roster from the hub when it answers.
+            answer = {"link": self.server.team.info(), "members": None, "rosterError": ""}
+            if answer["link"]["state"] != "not joined":
+                try:
+                    answer["members"] = self.server.team.roster()
+                except Refused as refusal:
+                    answer["rosterError"] = str(refusal)
+            self.send_json(200, answer)
+        elif url.path == "/api/team/invites":
+            self.send_json(200, self.server.team.ask_hub("GET", "/api/invites"))
         elif url.path == "/api/meters":
             with store.lock:
                 home_claude_id = store.claude_ids.get(store.home_session())
@@ -768,6 +829,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, board_explain.explain(self.server.store, body, self.server.explaining))
             except board_explain.Failed as failure:
                 raise Refused(failure.status, str(failure))
+        elif url.path == "/api/move-under":
+            # The page's "Move under...": the same batch as board.py move-under, computed and written under one lock.
+            store = self.server.store
+            with store.lock:
+                writes, moved = move_under_writes(store.docs["streams"], str(body.get("card")), str(body.get("parent")))
+                store.write(writes)
+            self.send_json(200, {"moved": moved})
+        elif url.path.startswith("/api/team/"):
+            self.send_json(200, self.team_action(url.path[len("/api/team/"):], body))
         elif url.path == "/api/end-waiter":
             # The page asks this after the person closed a session's tab.
             if not isinstance(body.get("session"), str):
@@ -782,6 +852,18 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=stop_between_writes, args=(self.server.store,), daemon=True).start()
         else:
             raise Refused(404, "no such address")
+
+    def team_action(self, action, body):
+        team = self.server.team
+        if action == "join":
+            return team.join(body.get("link"), body.get("timeZone"))
+        if action == "leave":
+            return team.leave()
+        if action == "invite":
+            return team.ask_hub("POST", "/api/invites", {"name": body.get("name"), "role": body.get("role") or "member"})
+        if action in ("send", "reply", "take", "done"):
+            return getattr(team, action)(body)
+        raise Refused(404, "no such address")
 
     def content_length(self):
         """The body's length from Content-Length. A missing, negative or non-numeric value is refused, since a read of a
@@ -863,7 +945,7 @@ class Handler(BaseHTTPRequestHandler):
         # What the browser needs to install the page as an app.
         head += ('<link rel="manifest" href="' + MANIFEST_PATH + '">\n<link rel="icon" href="/icon.svg" type="image/svg+xml">\n'
                  '<link rel="apple-touch-icon" href="/icon-180.png">\n<meta name="theme-color" content="' + PAGE_BACKGROUND + '">\n')
-        stand_in = "<script>" + STAND_IN.replace("__TOKEN__", json.dumps(self.server.token)) + "</script>\n"
+        stand_in = "<script>" + STAND_IN.replace("__TOKEN__", json.dumps(self.server.token)).replace("__VERSION__", json.dumps(self.server.version)) + "</script>\n"
         body = (head + stand_in + PAGE.read_text(encoding="utf-8")).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -936,7 +1018,7 @@ def write_server_file(path, port, token):
 def registry_dir():
     """The user's registry of boards: one file per board, so that `board.py boards` in another folder finds them."""
     base = os.environ.get("RIVER_BOARD_HOME")
-    return (Path(base) if base else Path.home() / ".claude" / "river-board") / "boards"
+    return (Path(base) if base else agent.current().river_board_folder()) / "boards"
 
 
 def registry_file(project):
@@ -975,12 +1057,28 @@ def previous_address(path):
     return (port if isinstance(port, int) else 0), (token if isinstance(token, str) and token else None)
 
 
-def stop_when_idle(server, store, idle_seconds):
+def stop_when_idle(store, idle_seconds):
     while True:
         time.sleep(min(30, idle_seconds / 4))
         if store.idle_seconds() > idle_seconds:
-            server.shutdown()
-            return
+            stop_between_writes(store)  # as a signal does: never in the middle of a write, such as a digest run's
+
+
+def run_server_cards(store):
+    """Makes the board's morning digest card once, then runs the cards the server runs itself (repeat.by "server")
+    at the start and once a minute. See board_digest.py. A run that fails is tried again at the next minute."""
+    import board_digest  # here, not at the top: board_digest imports board.py, which imports this file
+    meters = lambda: read_meters(store.data_dir.parent, None)  # the newest meters file
+    try:
+        board_digest.make_digest_card(store, datetime.now(timezone.utc))
+    except Exception as error:
+        print("The morning digest card was not made: " + repr(error), file=sys.stderr, flush=True)
+    while True:
+        try:
+            board_digest.run_due(store, meters=meters)
+        except Exception as error:
+            print("The morning digest did not run: " + repr(error), file=sys.stderr, flush=True)
+        time.sleep(60)
 
 
 def stop_between_writes(store):
@@ -1033,7 +1131,10 @@ def main():
     atexit.register(board_explain.end_child)
     write_server_file(server_file, server.server_port, server.token)
     register(project, board_dir.parent / "board.json")
-    threading.Thread(target=stop_when_idle, args=(server, server.store, args.idle_seconds), daemon=True).start()
+    threading.Thread(target=stop_when_idle, args=(server.store, args.idle_seconds), daemon=True).start()
+    threading.Thread(target=run_server_cards, args=(server.store,), daemon=True).start()
+    server.team = board_team.TeamLink(server.store, board_dir, lambda: server.store.count("page"))
+    server.team.start()
     server.serve_forever()
 
 

@@ -1,8 +1,22 @@
 {
   "name": "river-board",
-  "version": "0.26.5",
+  "version": "0.31.0",
   "description": "A live management board for work that runs in several streams: one card per stream, the items that need you, your replies, a transcript per stream and a log, on a local page beside the session.",
   "author": {
     "name": "Roy Abitbol"
+  },
+  "userConfig": {
+    "feed_meters": {
+      "type": "boolean",
+      "title": "Show session meters on the board",
+      "description": "Points your status line in ~/.claude/settings.json at a small river-board script that feeds the board's meters and still shows your own status line. A backup is kept. Undo any time with /river-board:board meters off.",
+      "default": false
+    },
+    "check_updates": {
+      "type": "boolean",
+      "title": "Check GitHub daily for a newer river-board",
+      "description": "Once a day the board's server reads river-board's published version and changelog from the GitHub repository of the marketplace you installed it from, and the board shows a dot when a newer version is out. Nothing is sent. Off: no check.",
+      "default": true
+    }
   }
 }

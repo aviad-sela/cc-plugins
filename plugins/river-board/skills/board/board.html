@@ -14,7 +14,8 @@
   --pink: #c8479b;
 }
 /* Colour palettes, chosen per viewer in the settings menu (data-palette on the root, none means Slate). Each palette
-   has a light set and a dark set of the same tokens. The dark set applies when the device is dark and the viewer did
+   has a light set and a dark set of the same tokens. --parked, the parked state's tone, is a muted violet apart from
+   --muted, --line and the accent, at least 4.5:1 on the background. The dark set applies when the device is dark and the viewer did
    not pick light, or when the viewer picked dark. Only these tokens change between palettes. */
 
 /* Slate, the default */
@@ -22,72 +23,72 @@
   --bg: #f3f4f7; --surface: #e5e8ee; --line: #aab0bd; --fg: #171a22; --muted: #485062;
   --accent: #3836c4; --accent-soft: #e3e2fa;
   --ok: #176a41; --ok-soft: #d9eee1; --warn: #844d00; --warn-soft: #f8e7c6;
-  --bad: #a8231b; --bad-soft: #f9e0dd; --idle: #485062; --idle-soft: #e2e5ec; color-scheme: light;
+  --bad: #a8231b; --bad-soft: #f9e0dd; --idle: #485062; --idle-soft: #e2e5ec; --parked: #7b5f96; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #12141a; --surface: #1b1e27; --line: #363c4a; --fg: #e8eaf0; --muted: #9aa1b2;
   --accent: #a3a1ff; --accent-soft: #26264d;
   --ok: #6fd3a0; --ok-soft: #173326; --warn: #f0b860; --warn-soft: #3a2c10;
-  --bad: #ff8f86; --bad-soft: #3d1a18; --idle: #9aa1b2; --idle-soft: #262a35; color-scheme: dark } }
+  --bad: #ff8f86; --bad-soft: #3d1a18; --idle: #9aa1b2; --idle-soft: #262a35; --parked: #c27bc8; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #12141a; --surface: #1b1e27; --line: #363c4a; --fg: #e8eaf0; --muted: #9aa1b2;
   --accent: #a3a1ff; --accent-soft: #26264d;
   --ok: #6fd3a0; --ok-soft: #173326; --warn: #f0b860; --warn-soft: #3a2c10;
-  --bad: #ff8f86; --bad-soft: #3d1a18; --idle: #9aa1b2; --idle-soft: #262a35; color-scheme: dark }
+  --bad: #ff8f86; --bad-soft: #3d1a18; --idle: #9aa1b2; --idle-soft: #262a35; --parked: #c27bc8; color-scheme: dark }
 
 /* Paper: warm off-white, and a warm dark */
 :root[data-palette="paper"] {
   --bg: #f7f3ec; --surface: #ebe5da; --line: #b8af9f; --fg: #211d17; --muted: #554c3f;
   --accent: #7a3f12; --accent-soft: #f1e1d0;
   --ok: #2f6b2a; --ok-soft: #e1ecd6; --warn: #855000; --warn-soft: #f6e5c4;
-  --bad: #a32a20; --bad-soft: #f6dfd8; --idle: #5c5448; --idle-soft: #e8e1d5; color-scheme: light;
+  --bad: #a32a20; --bad-soft: #f6dfd8; --idle: #5c5448; --idle-soft: #e8e1d5; --parked: #7a5e8e; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root[data-palette="paper"]:not([data-theme="light"]) {
   --bg: #1a1714; --surface: #24201b; --line: #423b32; --fg: #ede6da; --muted: #b0a594;
   --accent: #e6a970; --accent-soft: #3b2a1c;
   --ok: #9ccf8a; --ok-soft: #22301b; --warn: #e8bd6a; --warn-soft: #3a2c12;
-  --bad: #f39a88; --bad-soft: #3e1e18; --idle: #b0a594; --idle-soft: #2e2922; color-scheme: dark } }
+  --bad: #f39a88; --bad-soft: #3e1e18; --idle: #b0a594; --idle-soft: #2e2922; --parked: #c487c9; color-scheme: dark } }
 :root[data-palette="paper"][data-theme="dark"] {
   --bg: #1a1714; --surface: #24201b; --line: #423b32; --fg: #ede6da; --muted: #b0a594;
   --accent: #e6a970; --accent-soft: #3b2a1c;
   --ok: #9ccf8a; --ok-soft: #22301b; --warn: #e8bd6a; --warn-soft: #3a2c12;
-  --bad: #f39a88; --bad-soft: #3e1e18; --idle: #b0a594; --idle-soft: #2e2922; color-scheme: dark }
+  --bad: #f39a88; --bad-soft: #3e1e18; --idle: #b0a594; --idle-soft: #2e2922; --parked: #c487c9; color-scheme: dark }
 
 /* Ocean: a blue-green accent */
 :root[data-palette="ocean"] {
   --bg: #f1f6f7; --surface: #e0eaed; --line: #a0b2b8; --fg: #10222a; --muted: #3e5660;
   --accent: #006d77; --accent-soft: #d8eef0;
   --ok: #1c6b45; --ok-soft: #d9eee2; --warn: #8a4f00; --warn-soft: #f6e6c6;
-  --bad: #a62a22; --bad-soft: #f8e0dc; --idle: #475b63; --idle-soft: #dde7ea; color-scheme: light;
+  --bad: #a62a22; --bad-soft: #f8e0dc; --idle: #475b63; --idle-soft: #dde7ea; --parked: #76609a; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root[data-palette="ocean"]:not([data-theme="light"]) {
   --bg: #0e171b; --surface: #162227; --line: #2f4148; --fg: #e3eef1; --muted: #94adb5;
   --accent: #5fd0d8; --accent-soft: #133a3f;
   --ok: #74d6a4; --ok-soft: #15332a; --warn: #eebb63; --warn-soft: #392c12;
-  --bad: #ff9289; --bad-soft: #3c1b1a; --idle: #94adb5; --idle-soft: #1f2e33; color-scheme: dark } }
+  --bad: #ff9289; --bad-soft: #3c1b1a; --idle: #94adb5; --idle-soft: #1f2e33; --parked: #c283cf; color-scheme: dark } }
 :root[data-palette="ocean"][data-theme="dark"] {
   --bg: #0e171b; --surface: #162227; --line: #2f4148; --fg: #e3eef1; --muted: #94adb5;
   --accent: #5fd0d8; --accent-soft: #133a3f;
   --ok: #74d6a4; --ok-soft: #15332a; --warn: #eebb63; --warn-soft: #392c12;
-  --bad: #ff9289; --bad-soft: #3c1b1a; --idle: #94adb5; --idle-soft: #1f2e33; color-scheme: dark }
+  --bad: #ff9289; --bad-soft: #3c1b1a; --idle: #94adb5; --idle-soft: #1f2e33; --parked: #c283cf; color-scheme: dark }
 
 /* Contrast: the strongest text and lines, for bright rooms */
 :root[data-palette="contrast"] {
   --bg: #fbfbfb; --surface: #ececec; --line: #6b6b6b; --fg: #000000; --muted: #333333;
   --accent: #1f1fa8; --accent-soft: #e3e3fb;
   --ok: #0b5a32; --ok-soft: #dbefe3; --warn: #6b3d00; --warn-soft: #f7e6c4;
-  --bad: #8f1a14; --bad-soft: #f8dcd9; --idle: #333333; --idle-soft: #e4e4e4; color-scheme: light;
+  --bad: #8f1a14; --bad-soft: #f8dcd9; --idle: #333333; --idle-soft: #e4e4e4; --parked: #6a3f86; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root[data-palette="contrast"]:not([data-theme="light"]) {
   --bg: #000000; --surface: #141414; --line: #8a8a8a; --fg: #ffffff; --muted: #d0d0d0;
   --accent: #b8b6ff; --accent-soft: #1d1d4a;
   --ok: #82e6b0; --ok-soft: #0f2c1e; --warn: #ffcb70; --warn-soft: #33260a;
-  --bad: #ffa59c; --bad-soft: #3a1512; --idle: #d0d0d0; --idle-soft: #222222; color-scheme: dark } }
+  --bad: #ffa59c; --bad-soft: #3a1512; --idle: #d0d0d0; --idle-soft: #222222; --parked: #e08fe0; color-scheme: dark } }
 :root[data-palette="contrast"][data-theme="dark"] {
   --bg: #000000; --surface: #141414; --line: #8a8a8a; --fg: #ffffff; --muted: #d0d0d0;
   --accent: #b8b6ff; --accent-soft: #1d1d4a;
   --ok: #82e6b0; --ok-soft: #0f2c1e; --warn: #ffcb70; --warn-soft: #33260a;
-  --bad: #ffa59c; --bad-soft: #3a1512; --idle: #d0d0d0; --idle-soft: #222222; color-scheme: dark }
+  --bad: #ffa59c; --bad-soft: #3a1512; --idle: #d0d0d0; --idle-soft: #222222; --parked: #e08fe0; color-scheme: dark }
 
 /* Size, a viewer's choice in the settings menu: the whole page zooms as one, so every fixed pixel size follows. */
 :root { zoom: var(--page-zoom, 1); }
@@ -115,11 +116,22 @@ header.top h1 { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: -0
 /* The read-only copy's chip, beside the title: muted while Claude publishes, red with a link once published. */
 .mirrorchip { flex: none; font-family: var(--mono); font-size: 12px; padding: 1px 9px; border-radius: 10px; white-space: nowrap; background: var(--idle-soft); color: var(--idle); text-decoration: none; }
 a.mirrorchip.published { background: var(--bad); color: var(--bg); }
-/* The note that a newer river-board is installed than the server that runs this board (see showInstalled). Quiet.
-   Its holder takes only the room the row has left, so the note never cuts the title or wraps the row: when the
-   row is short, the note ends with an ellipsis. */
-.installednote { flex: 1 1 0; min-width: 0; display: flex; }
-.installedchip { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; padding: 1px 9px; border-radius: 10px; white-space: nowrap; background: var(--idle-soft); color: var(--idle); }
+/* The update dot by the settings button (see showUpdate): accent when this page needs a reload, warn when the sessions
+   need /reload-plugins, the parked violet when a newer version is published. It pulses slowly until it is opened for
+   that state and version; the colour stays. Its text shows in a popup while it is hovered or has the keyboard focus. */
+.updatewrap { position: relative; display: inline-flex; align-items: center; }
+.updatedot { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.updatedot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); }
+.updatedot.page { --dot: var(--accent); }
+.updatedot.sessions { --dot: var(--warn); }
+.updatedot.published { --dot: var(--parked); }
+.updatedot.pulse::before { animation: updatepulse 2s ease-in-out infinite; }
+@keyframes updatepulse { 50% { opacity: 0.3; transform: scale(0.7); } }
+@media (prefers-reduced-motion: reduce) { .updatedot.pulse::before { animation: none; } }
+.updatetip { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 11; width: max-content; max-width: min(340px, calc(80vw / var(--page-zoom, 1)));
+  padding: 8px 10px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  font-size: 13px; line-height: 1.4; white-space: normal; }
+.updatewrap:hover .updatetip, .updatewrap:focus-within .updatetip { display: block; }
 .headright { display: flex; flex-wrap: nowrap; gap: 8px 16px; align-items: center; margin-left: auto; flex: none; }
 header.top.noml .meter .ml, header.top.noclock .clock { display: none; }
 header.top.wrapall, header.top.wrapall .headright, header.top.wrapall .meters { flex-wrap: wrap; }
@@ -147,6 +159,7 @@ header.top.wrapall .headright { flex: 0 1 auto; min-width: 0; }
 .meter.full { --mc: var(--bad); }
 .meter.stale { --mc: var(--muted); }
 .metersoff { color: var(--muted); cursor: help; }
+#metersHint { white-space: pre-line; }
 /* The compact button, left of the context meter: neutral below 40 percent, warn from 40, bad from 70. */
 .compact { position: relative; display: inline-flex; align-items: center; }
 /* The ready, hold or not-listening explanation: a popup under the button, shown while it is hovered or has the
@@ -177,6 +190,48 @@ section { min-width: 0; }
 .stream { border: 1px solid var(--line); border-radius: 4px; min-width: 0; }
 .stream.need { border-color: var(--warn); }
 .stream.unread { border-color: var(--accent); }
+/* Each state's colour (--state-c), the one the pills use, idle the plain line's, whatever the frame shows. */
+.st-you { --state-c: var(--warn); }
+.st-running { --state-c: var(--accent); }
+.st-blocked { --state-c: var(--bad); }
+.st-idle { --state-c: var(--line); }
+.st-parked { --state-c: var(--parked); }
+.st-done { --state-c: var(--ok); }
+/* incoming: a team note that waits for the person (see board_team.py), in the 7 day meter's pink. */
+.st-incoming { --state-c: var(--pink); }
+.pill.incoming { background: color-mix(in srgb, var(--pink) 14%, var(--bg)); color: var(--pink); }
+/* "was W57" after the number of a card moved under another card. */
+.wasno { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--muted); margin-right: 8px; white-space: nowrap; }
+/* A teammate's line in the chat, and a team note's item. */
+.said.team { border-left-color: var(--pink); }
+.item.team { border-left-color: var(--pink); }
+/* The forms of Send to... and Move under..., in the card's note box, and the Team view. */
+.teamform { display: flex; flex-direction: column; gap: 8px; }
+select.line.teamunder { width: auto; max-width: 40ch; padding: 4px 8px; }
+.teamtable td, .teamtable th { padding-right: 18px; }
+.presence { font-family: var(--mono); font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--idle-soft); color: var(--idle); }
+.presence.online { background: var(--ok-soft); color: var(--ok); }
+.presence.idle { background: var(--warn-soft); color: var(--warn); }
+/* A parked or done card, unless it has news or an open ask or is overdue: a fainter left edge (--dim-edge) and a
+   muted title; the frame stays. Its due line keeps its colour. */
+.dim { --dim-edge: color-mix(in srgb, var(--state-c) 50%, var(--bg)); }
+.stream.dim .stream-title, .splitrow.dim .rowtitle { color: var(--muted); }
+/* A card's left edge in the state's colour. The class is doubled to win over the need and unread frames, which keep
+   the other three sides. A row of the split view's list has the same edge (see .splitrow below). */
+.stream.stream { border-left: 3px solid var(--dim-edge, var(--state-c)); }
+/* A child card (a result card, a spin-off) sits a little right of the others, with a thin guide at its left from
+   its own top, in the stacked view and the split view's list; the split view's pane does not indent its card. */
+.stream.child, .splitrow.child { position: relative; margin-left: 12px; }
+.splitrow.child { width: calc(100% - 12px); }
+.stream.child::before, .splitrow.child::before { content: ""; position: absolute; left: -10px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--idle); opacity: 0.35; }
+/* A parent card's chips, one per child still in play: the number and the state, the left edge in the state's colour. */
+.childchips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+button.childchip { display: inline-flex; gap: 6px; align-items: baseline; padding: 1px 8px 1px 6px; font-family: var(--mono); font-size: 12px; border-left: 3px solid var(--state-c); }
+button.childchip:hover { border-left-color: var(--state-c); }
+.childchip .childno { font-weight: 500; }
+.childchip .childstate { color: var(--state-c); }
+.childchip.st-idle .childstate { color: var(--muted); }
+.childmore { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .stream-head { width: 100%; text-align: left; border: 0; background: none; cursor: pointer; padding: 12px 16px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: baseline; color: inherit; font: inherit; border-radius: 4px; }
 .stream-head:hover { background: var(--surface); border-color: transparent; }
 /* With "Order cards manually", a drag handle left of the state pill. */
@@ -195,6 +250,9 @@ section { min-width: 0; }
 .stream-head:hover .titlepen, .titlepen:focus-visible { opacity: 1; }
 .titlepen:hover { color: var(--fg); }
 @media (hover: none) { .titlepen { opacity: 1; } }
+/* A done card's archive button is always shown, in the card's head and in the split view's row. */
+.titlepen.titlearchive { opacity: 1; }
+.rowline .titlearchive { flex: none; align-self: center; margin-left: 0; padding: 0 2px; }
 input.line.titlebox { width: min(100%, 60ch); padding: 2px 8px; }
 .stream-line { grid-column: 1 / -1; color: var(--muted); max-width: 80ch; }
 .stream-news { grid-column: 1 / -1; color: var(--accent); font-weight: 500; max-width: 80ch; }
@@ -217,9 +275,10 @@ select.line.schedkind, input.line.schednum { width: auto; padding: 4px 8px; }
 .pill.you, .pill.needs { background: var(--warn-soft); color: var(--warn); }
 .pill.blocked { background: var(--bad-soft); color: var(--bad); }
 .pill.done { background: var(--ok-soft); color: var(--ok); }
-.pill.parked, .pill.idle { background: var(--idle-soft); color: var(--idle); }
+.pill.idle { background: var(--idle-soft); color: var(--idle); }
+.pill.parked { background: color-mix(in srgb, var(--parked) 14%, var(--bg)); color: var(--parked); }
 /* "scheduled" in place of "parked" on a recurring card: the parked look with a dashed edge. */
-.pill.scheduled { background: var(--idle-soft); color: var(--idle); outline: 1px dashed var(--idle); outline-offset: -1px; }
+.pill.scheduled { background: color-mix(in srgb, var(--parked) 14%, var(--bg)); color: var(--parked); outline: 1px dashed var(--parked); outline-offset: -1px; }
 /* Shown in place of the stored state while a reply or a note waits for Claude to read it. */
 .pill.sending { background: var(--surface); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 /* "running" while Claude has read the reply and works on it has the look of the running pill: .pill.running above. */
@@ -229,7 +288,7 @@ select.line.schedkind, input.line.schednum { width: auto; padding: 4px 8px; }
    it, and the chosen card, open, at the right. The page itself does not scroll: the header, the session tabs and the
    New work stream form when it is open stay at the top, with less space between their rows, and the list and the
    pane fill the rest of the window, each with a scroll of its own. The Log sits at the end of the list, after the
-   Archive fold. The Width cap does not apply. The list's width (--list-w, set by the handle) stays between 240px and
+   Archive fold. The Width cap does not apply. The list's width (--list-w, set by the handle) stays between 56px and
    half the page, a third when not set. 100vh is divided by the Size zoom, which would otherwise multiply it past the
    window's bottom; the body's height leaves out its two 8px margins, so the page is exactly the window's height.
    Only when the header and an open New work stream form leave the list and the pane less than 240px does the page
@@ -241,10 +300,10 @@ select.line.schedkind, input.line.schednum { width: auto; padding: 4px 8px; }
 :root[data-view="split"] .pagehead { gap: 6px; }
 :root[data-view="split"] .pagehead.sticky { padding-bottom: 0; }
 :root[data-view="split"] header.top { padding-bottom: 6px; }
-.split.on { flex: 1 1 auto; min-height: 240px; display: grid; grid-template-columns: clamp(240px, var(--list-w, calc(100% / 3)), 50%) 14px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.split.on { flex: 1 1 auto; min-height: 240px; display: grid; grid-template-columns: clamp(56px, var(--list-w, calc(100% / 3)), 50%) 14px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .split.on .splitpane { overflow-y: auto; min-height: 0; --head-h: 0px; }
 .split.on .splitpane > h2 { display: none; }
-.splitlist { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; padding: 1px; }
+.splitlist { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; padding: 1px; container: splitlist / inline-size; }
 .splitlist > section { flex: none; }
 .splithandle { position: relative; cursor: col-resize; touch-action: none; }
 .splithandle::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--line); }
@@ -257,12 +316,38 @@ select.line.schedkind, input.line.schednum { width: auto; padding: 4px 8px; }
 .splitrow:hover { background: var(--surface); }
 /* The chosen row: the background tint and a frame twice as thick in the row's own colour (needs you, new or plain). */
 .splitrow[aria-current="true"] { background: var(--accent-soft); border-width: 2px; padding: 7px 9px; }
+/* The row's left edge in its card's state colour, as on the card, after the frames above so it keeps its width. */
+.splitrow.splitrow { border-left: 3px solid var(--dim-edge, var(--state-c)); padding-left: 8px; }
 .rowline { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
 .rowline .wno { margin-right: 0; cursor: inherit; }
 .rowline .pill { flex: none; }
 .rowtitle { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowtext { flex: 1 1 auto; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowtext.overdue { color: var(--warn); }
+.rowdot { display: none; flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+/* The list's rows by the list's own width. 160 to 240px: the number and the title, the state as the row's left edge
+   (shown at every width), a dot for an open ask. Below 160px: the number alone in the state's colour, with the dot;
+   the row's tooltip gives the title. A card without a number keeps its title, cut. */
+@container splitlist (width <= 240px) {
+  .splitrow > :not(:first-child), .splitrow .pill, .splitrow .stream-meta { display: none; }
+  .splitrow .rowdot { display: block; }
+  /* One height for every row, with or without a number chip. */
+  .splitrow > .rowline { align-items: center; min-height: 22px; }
+  /* The Log's rows do not fit: only its summary line shows. */
+  .splitlist #log { display: none; }
+}
+/* Below 160px the number is plain text without its "W", and the dot sits in the row's top right corner, above the
+   number's line, so the two never meet. A child keeps its 2px guide and loses its indent but for it. */
+@container splitlist (width < 160px) {
+  .splitrow.splitrow { position: relative; padding-left: 3px; padding-right: 3px; }
+  .splitrow .rowdot { position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; }
+  .splitrow .wno + .rowtitle, .splitrow .wnoW { display: none; }
+  .splitrow .wno { color: var(--state-c); border: 0; padding: 0; font-size: 11px; }
+  .splitrow.st-idle .wno { color: var(--muted); }
+  .splitrow.child { margin-left: 3px; width: calc(100% - 3px); }
+  .splitrow.child::before { left: -3px; opacity: 0.6; }
+  .splitrow .titlearchive { display: none; }
+}
 .splitlist details.fold { flex: none; }
 .splitlist details.fold > .stack { gap: 6px; }
 /* The chosen card's head opens and closes nothing in split view. */
@@ -428,12 +513,24 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 .pinbtn svg { width: 14px; height: 14px; }
 .pinrow:hover > .pinbtn, .pinbtn:focus-visible, .pinbtn[aria-pressed="true"] { opacity: 1; }
 .pinbtn[aria-pressed="true"] { color: var(--accent); }
-.askbtn { border: 0; background: none; padding: 0 4px; color: var(--muted); opacity: 0.45; font-weight: 600; line-height: 18px; }
+.askbtn { border: 0; background: none; padding: 0 4px; color: var(--muted); opacity: 0.45; font-weight: 600; line-height: 18px; user-select: none; }
 .pinrow:hover > .askbtn, .askbtn:focus-visible { opacity: 1; }
 .fullrow { display: flex; justify-content: flex-end; }
-dialog.explain { width: min(760px, 92vw); max-height: 80vh; box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
+/* Explain and What's new. The Size zoom scales vw and vh too, so both are divided by it: the dialog then never grows
+   past the window, and its body scrolls inside it. */
+dialog.explain { width: min(1000px, calc(94vw / var(--page-zoom, 1))); max-height: calc(80vh / var(--page-zoom, 1)); box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
 dialog.explain[open] { display: flex; flex-direction: column; gap: 12px; }
-#explainBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.dialogbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#explainBody:empty { display: none; }
+.explainof { flex: none; margin: 0; max-height: 7.5em; overflow-y: auto; padding: 2px 0 2px 12px; border-left: 3px solid var(--line); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.explainentry { display: flex; flex-direction: column; gap: 6px; }
+.explainentry + .explainentry { border-top: 1px solid var(--line); padding-top: 12px; }
+.newsver { display: flex; flex-direction: column; gap: 4px; }
+.newshead { display: flex; gap: 10px; align-items: baseline; }
+.newsno { font-family: var(--mono); font-weight: 600; }
+.newsdate { font-size: 13px; color: var(--muted); }
+.newtag { font-size: 12px; padding: 0 7px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.newsver ul { margin: 0; padding-left: 20px; }
 dialog.explain details.fold > dl { margin-top: 8px; }
 dialog.explain::backdrop { background: rgba(0, 0, 0, 0.25); }
 dialog.explain h3 { margin: 0; font-size: 15px; }
@@ -442,6 +539,8 @@ dialog.explain dt { font-weight: 600; }
 dialog.explain dd { margin: 0 0 8px; }
 dialog.explain .explainq { font-weight: 600; }
 .explainask input.line { flex: 1 1 24ch; width: auto; }
+/* The ? beside a selection inside one block of a card (see placeSelectionAsk). */
+.asksel { position: fixed; z-index: 20; width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); color: var(--accent); opacity: 1; line-height: 20px; user-select: none; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
 .pinsel { position: fixed; z-index: 20; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); }
 .pin { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .pin .txt { white-space: pre-wrap; max-width: 72ch; }
@@ -474,7 +573,6 @@ applyWidth(storedChoice("board-width", WIDTHS, "wide"));
     <a class="mirrorchip" id="mirrorChip" hidden></a>
     <span class="needchip" id="needChip" hidden></span>
     <span class="sessionchip" id="listening"></span>
-    <span class="installednote" id="installedNote" hidden><span class="installedchip" id="installedChip"></span></span>
     <div class="headright" id="headRight">
       <div class="clock" id="clock"></div>
       <div class="meters" id="meters"></div>
@@ -482,8 +580,10 @@ applyWidth(storedChoice("board-width", WIDTHS, "wide"));
         <button class="iconbtn" id="newStream" title="New work stream" aria-label="New work stream"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         <button class="iconbtn" id="collapseAll" title="Collapse all" aria-label="Collapse all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg></button>
         <button class="iconbtn" id="expandAll" title="Expand all" aria-label="Expand all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg></button>
+        <button class="iconbtn" id="teamToggle" title="Team" aria-label="Team" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></button>
         <button class="iconbtn" id="viewToggle" title="Split view" aria-label="Split view"><svg id="splitIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><svg id="stackIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18"/></svg></button>
       </div>
+      <span class="updatewrap" id="updateWrap" hidden><button type="button" class="updatedot" id="updateDot" aria-haspopup="dialog"></button><span class="updatetip" id="updateTip" aria-hidden="true"></span></span>
       <div class="menuwrap" id="menuWrap">
         <button class="cog" id="cog" aria-label="Board settings" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <div class="menu" id="menu" hidden>
@@ -526,6 +626,7 @@ applyWidth(storedChoice("board-width", WIDTHS, "wide"));
           <div class="hint" id="metersHint" hidden></div>
           <div class="hint" id="menuHint"></div>
           <div class="row"><button type="button" id="installApp" hidden>Install as an app</button></div>
+          <button type="button" id="newsOpen">What's new</button>
           <div class="hint" id="menuVersion" hidden></div>
         </div>
       </div>
@@ -558,6 +659,10 @@ applyWidth(storedChoice("board-width", WIDTHS, "wide"));
       <div class="stack" id="streams"><div class="empty">Loading the board…</div></div>
     </section>
   </div>
+  <section id="teamSec" hidden>
+    <h2>Team</h2>
+    <div class="stack" id="teamBody"></div>
+  </section>
   <section id="archiveSec" hidden>
     <details class="fold" id="archiveFold"><summary id="archiveSum">Archive</summary><div class="stack" id="archive"></div></details>
   </section>
@@ -566,15 +671,22 @@ applyWidth(storedChoice("board-width", WIDTHS, "wide"));
   </section>
   <dialog class="explain" id="explainDialog" aria-labelledby="explainTitle">
     <h3 id="explainTitle">Explain</h3>
-    <div class="hint" id="explainOf"></div>
-    <div class="stack" id="explainBody"></div>
-    <div class="row explainask"><input class="line" id="explainQuestion" type="text" maxlength="300" placeholder="Ask your question about this" aria-label="Ask your question about this"><button type="button" id="explainAsk">Ask</button></div>
-    <div class="row"><button type="button" id="explainClose">Close</button></div>
+    <blockquote class="explainof" id="explainOf"></blockquote>
+    <div class="dialogbody stack" id="explainBody"></div>
+    <div class="row explainask"><button type="button" class="primary" id="explainThis">Explain this</button><input class="line" id="explainQuestion" type="text" maxlength="300" placeholder="Or ask your question about this" aria-label="Ask your question about this"><button type="button" id="explainAsk">Ask</button><button type="button" id="explainClose">Cancel</button></div>
+  </dialog>
+  <dialog class="explain" id="newsDialog" aria-labelledby="newsTitle">
+    <h3 id="newsTitle">What's new</h3>
+    <div class="hint" id="newsNotice" hidden></div>
+    <div class="dialogbody stack" id="newsBody"></div>
+    <div class="row"><button type="button" id="newsClose">Close</button></div>
   </dialog>
 </div>
 <button class="primary pinsel" id="pinSel" hidden>Pin selection</button>
+<button type="button" class="askbtn asksel" id="askSel" hidden aria-label="Explain the selection" title="Explain the selection">?</button>
 <template id="pinIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></template>
 <template id="gripIcon"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></template>
+<template id="archiveIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></template>
 <template id="penIcon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></template>
 
 <script>
@@ -753,7 +865,14 @@ function drawLastChange() {
   const text = el("span"); text.append("changed ", el("b", null, showTime(at, today ? "time" : "stamp"))); c.append(text);
   c.title = "Last change " + showTime(at, "day") + " " + showTime(at, "time") + " " + zoneLabel(at);
 }
+// A parked card that came due after the last drawing: tick() draws the board again, so the card brightens and says
+// "Overdue.".
+let drawnAt = Date.now();
+function cameDue(streams, since, now) {
+  return streams.some(s => { const due = s.state === "parked" && !s.archived ? logTime(s.due) : NaN; return due > since && due <= now; });
+}
 function tick() {
+  if (cameDue(state.streams || [], drawnAt, Date.now())) render();
   drawLastChange();
   // Optional countdowns to daily events, set by Claude in the document meta/board: clocks: [{label, utcHour}], drawn
   // in the header's second row. The time left is the same in every zone. Outside UTC the tooltip gives the target
@@ -796,7 +915,7 @@ let meters = null;          // null until the server answers
 let setupCommand = "";      // "python3 '<this plugin's board.py>' meters-setup", from the server's ping
 // A path in single quotes for the shell, so one with spaces runs. A single quote inside it becomes '\''.
 function shellQuote(text) { return "'" + String(text).replace(/'/g, "'\\''") + "'"; }
-function setupLine() { return "Run once: " + (setupCommand || "python3 <the plugin's skills/board/board.py> meters-setup"); }
+function setupLine() { return "Type /river-board:board meters in the session\nOr run once in a terminal: " + (setupCommand || "python3 <the plugin's skills/board/board.py> meters-setup"); }
 function loadMeters() {
   if (!window.board || !window.board.meters) return;
   window.board.meters().then(m => { meters = m; drawMeters(); }).catch(() => {});
@@ -1185,6 +1304,7 @@ function sourceKey(src) {
 }
 function pinIcon() { return document.getElementById("pinIcon").content.firstElementChild.cloneNode(true); }
 function penIcon() { return document.getElementById("penIcon").content.firstElementChild.cloneNode(true); }
+function archiveIcon() { return document.getElementById("archiveIcon").content.firstElementChild.cloneNode(true); }
 // A refused pin write turns the pin controls off for the rest of this visit (state.pinsRefused), and nothing else.
 // The message goes after a few seconds.
 function pinFail(e) {
@@ -1207,11 +1327,18 @@ function pinnable(node, stream, source, text) {
   const wrap = el("div", "pinrow"); wrap.id = "src-" + stream + "-" + sourceKey(source);
   wrap.dataset.source = JSON.stringify(Object.assign({ stream }, source));
   wrap.append(node);
-  // Explain, where the page can write and runs on the board's own server.
+  wrap.explainText = text;
+  // Explain, where the page can write and runs on the board's own server. With text selected inside this block, the ?
+  // asks about the selection, with the block as context; the press keeps the selection.
   if (state.canWrite && window.board && window.board.explain) {
     const ask = el("button", "askbtn", "?"); ask.id = "ask-" + wrap.id;
     ask.setAttribute("aria-label", "Explain this"); ask.title = "Explain this"; ask.setAttribute("aria-haspopup", "dialog");
-    ask.addEventListener("click", () => openExplain(stream, text, ask.id));
+    ask.addEventListener("mousedown", (ev) => ev.preventDefault());
+    ask.addEventListener("click", () => {
+      const selected = selectedInBlock();
+      if (selected && selected.wrap === wrap) openExplain(stream, selected.text, ask.id, text);
+      else openExplain(stream, text, ask.id);
+    });
     wrap.append(ask);
   }
   if (state.canWrite && !state.pinsRefused && pinsOn) {
@@ -1340,6 +1467,7 @@ function askedFold(item, key) {
 }
 
 function renderItem(item) {
+  if (item.askedBy === "team") return teamItem(item);
   const sent = item.status === "answered" && !editing.has(item.id);
   const closed = item.status === "closed";
   const card = el("div", "item" + (sent ? " sent" : "") + (closed ? " closed" : ""));
@@ -1404,8 +1532,9 @@ function facts(s) {
   return { mine, asked, open, sent, unread, readAt, rank: open.length ? 0 : unread ? 1 : 2 };
 }
 function rankOf(s) { return heldRead && heldRead.id === s.id ? heldRead.rank : facts(s).rank; }
-// Cards on the board go by state in this order. A card without a state, or with another one, goes with idle.
-const STATE_ORDER = ["you", "running", "blocked", "idle", "parked", "done"];
+// Cards on the board go by state in this order. A card without a state, or with another one, goes with idle. An
+// incoming team note leads, beside the cards that need the person.
+const STATE_ORDER = ["incoming", "you", "running", "blocked", "idle", "parked", "done"];
 // Within a state, parked cards go by due time only, soonest first (so an overdue card leads), those without a readable
 // due last; the "new" pill does not lift them. Other cards with the "new" pill first, then those that need the person,
 // then those with news, then the rest. Then the card updated last first, then the session's order.
@@ -1419,6 +1548,42 @@ function streamOrder(a, b) {
 }
 // The archive keeps the order it had: need the person first, then news, then the rest, then the session's order.
 function archiveOrder(a, b) { return rankOf(a) - rankOf(b) || (a.order || 0) - (b.order || 0); }
+
+// A card's frame and its row in the split view's list read alike: the state's colour on the left edge (class st-<state>,
+// a state not in STATE_ORDER goes with idle) and a dimmer look for a parked or done card. The callers add "child" for
+// a card with a parent (a result card, a spin-off), but not in the split view's pane. A card with news or an open ask, or parked past its due
+// time, is not dimmed.
+function stateKey(s) { const st = String(s.state || "idle"); return STATE_ORDER.includes(st) ? st : "idle"; }
+function dimmed(s, f) {
+  if (f.unread || f.open.length) return false;
+  if (s.state === "done") return true;
+  if (s.state !== "parked") return false;
+  const due = logTime(s.due);
+  return !(isFinite(due) && due <= Date.now());
+}
+function frameClasses(s, f) {
+  return (f.open.length ? " need" : f.unread ? " unread" : "") + " st-" + stateKey(s) + (dimmed(s, f) ? " dim" : "");
+}
+// The session whose cards render() draws, null for all: a parent's chips name only children shown with it.
+let shownSession = null;
+// A parent card's children still in play (not archived, not done) and shown, newest first: a chip each, at most five, then
+// "+N more". A chip gives the child's number and its state, or "needs you" while it has an open ask. A click opens
+// the child: expanded and scrolled to, or chosen in the split view's list.
+function childChips(s) {
+  const children = state.streams.filter(c => c.parent === s.id && !c.archived && c.state !== "done" && inSession(c, shownSession))
+    .sort((a, b) => (b.sub || 0) - (a.sub || 0) || String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+  if (!children.length) return null;
+  const most = 5, row = el("div", "childchips");
+  for (const c of children.slice(0, most)) {
+    const needs = facts(c).open.length > 0, st = stateKey(c);
+    const chip = el("button", "childchip st-" + (needs ? "you" : st)); chip.title = c.title || c.id;
+    chip.append(el("span", "childno", hasNumber(c) ? cardLabel(c) : c.title || c.id), el("span", "childstate", needs ? "needs you" : st === "you" ? "your move" : st));
+    chip.addEventListener("click", () => { openFromLog(c); showRow(c.id); });
+    row.append(chip);
+  }
+  if (children.length > most) row.append(el("span", "childmore", "+" + (children.length - most) + " more"));
+  return row;
+}
 
 // A parked card says what it waits on and when it is due: `waitingOn`, `due` (ISO UTC) and `atDue`, written by the
 // session. Returns the line shown for it, with the due time in the chosen zone, and whether that time is past. A card
@@ -1456,6 +1621,7 @@ function whyNoReminder(s, edit) {
   if (isRecurring(s)) return "the card repeats on a schedule";
   if (edit) return s.state === "parked" ? "" : "the card is no longer parked";
   if (s.state === "parked") return "the card is parked already";
+  if (s.state === "incoming") return "the card is a team note";
   if (["done", "running"].includes(s.state)) return "the card is " + s.state + " now";
   const mine = state.items.filter(i => i.stream === s.id);
   if (mine.some(i => i.status === "open" && i.askedBy !== "you")) return "the card has an open ask";
@@ -1602,9 +1768,10 @@ function recurringNote(s) {
   }
   if (runUnderWay(s)) return "Running now. " + words;
   const due = s.state === "parked" ? logTime(s.due) : NaN;
-  if (!isFinite(due)) return "Next run not set yet: Claude sets it at its next turn. " + words;
+  const server = s.repeat.by === "server";  // run by the board's server, not a session (the morning digest)
+  if (!isFinite(due)) return "Next run not set yet: " + (server ? "the board's server sets it within a minute. " : "Claude sets it at its next turn. ") + words;
   const when = "Next run " + showTime(due, "day") + " " + showTime(due, "time") + " " + zoneLabel(due) + ".";
-  return when + (due <= Date.now() ? " Waiting for a session to run it." : "") + " " + words;
+  return when + (due <= Date.now() ? (server ? " The board's server runs it within a minute of its start." : " Waiting for a session to run it.") : "") + " " + words;
 }
 // Under a recurring card's title, its schedule line; under a result card's title, a line back to its recurring card.
 function markSchedule(s, head, title) {
@@ -1614,7 +1781,7 @@ function markSchedule(s, head, title) {
   const parent = state.streams.find(x => x.id === s.parent);
   const at = s.run && logTime(s.run.at);
   const run = isFinite(at) ? ", run " + showTime(at, "day") + " " + showTime(at, "time") + " " + zoneLabel(at) : "";
-  if (!parent) { head.append(el("span", "stream-line", "From a recurring card that is gone" + run + ".")); return; }
+  if (!parent) { head.append(el("span", "stream-line", "From a card that is gone" + run + ".")); return; }
   const line = el("button", "stream-line backlink", "From " + cardLabel(parent) + " " + (parent.title || parent.id) + run + ".");
   line.addEventListener("click", () => openFromLog(parent));
   head.append(line);
@@ -1706,7 +1873,7 @@ function pauseSchedule(s) {
 function resumeSchedule(s) {
   const at = new Date().toISOString();
   return writeRecurring(s.id, [{ op: "update", collection: "streams", doc_id: s.id, data: Object.assign({ repeat: { paused: false } }, cardTouch(s, at)) }]
-    .concat(noteWrites(s.id, "Resumed from the page: set the next run and park the card for it.", at)));
+    .concat(s.repeat.by === "server" ? [talkAdd(s.id, "note", "Resumed from the page.", at)] : noteWrites(s.id, "Resumed from the page: set the next run and park the card for it.", at)));
 }
 function runNow(s) {
   const at = new Date().toISOString(), due = new Date(Date.now() + 5000).toISOString();
@@ -1722,7 +1889,9 @@ async function saveSchedule(id) {
   delete scheduling[id];
   const at = new Date().toISOString();
   const text = "Schedule changed from the page to " + scheduleWords(made.schedule) + ": set the next run and park the card for it.";
-  await writeRecurring(id, [{ op: "update", collection: "streams", doc_id: id, data: Object.assign({ repeat: made.schedule }, cardTouch(s, at)) }].concat(noteWrites(id, text, at)));
+  // A card the board's server runs gets a transcript line only: no note item, which would wake a session.
+  const note = s.repeat.by === "server" ? [talkAdd(id, "note", "Schedule changed from the page to " + scheduleWords(made.schedule) + ".", at)] : noteWrites(id, text, at);
+  await writeRecurring(id, [{ op: "update", collection: "streams", doc_id: id, data: Object.assign({ repeat: made.schedule }, cardTouch(s, at)) }].concat(note));
 }
 // The buttons in a recurring card's note row: Pause or Resume, Run now (not while paused or while a run is under way
 // within its timeout), Edit schedule.
@@ -1774,7 +1943,8 @@ function updatesFace(s, f) {
 function noteBox(s) {
   const bar = el("div", "notebar"); bar.id = "notebar-" + s.id;
   const row = el("div", "noterow");
-  if (state.canWrite) {
+  if (state.canWrite && s.state === "incoming") bar.append(el("div", "wait", "A note from the team: answer it on the Needs you tab."));
+  else if (state.canWrite) {
     const dk = "ask:" + s.id;
     const ask = el("textarea"); ask.id = "ask-" + s.id; ask.placeholder = "Write to Claude about this stream: a question, a decision, a correction"; ask.setAttribute("aria-label", "Note on " + (s.title || s.id));
     const draft = drafts[dk] || (drafts[dk] = { reply: "", files: [] });
@@ -1799,6 +1969,11 @@ function noteBox(s) {
     const stale = s.id in reminding && whyNoReminder(s, reminding[s.id].edit);
     if (stale) { delete reminding[s.id]; setTimeout(() => sayNotSaved(stale), 0); }
     if (s.id in reminding) bar.append(remindForm(s));
+    if (!s.archived) row.append(...cardTeamButtons(s));
+    if (s.id in sendingTo) bar.append(sendForm(s));
+    if (s.id in movingUnder) bar.append(moveForm(s));
+    const taken = takenNote(s);
+    if (taken) bar.append(teamControls(s, taken));
     bar.append(row, pendingFiles(draft, render));
   }
   if (s.archived || s.state === "done") {
@@ -1808,6 +1983,170 @@ function noteBox(s) {
     if (!row.parentElement) bar.prepend(row);
   }
   return bar.children.length ? bar : null;
+}
+
+// Team notes (see board_team.py). A teammate's line in the chat is a talk line with who "team" and by {id, name}.
+function whoName(t) { return t.who === "claude" ? "Claude" : t.who === "team" ? String(t.by && t.by.name || "Teammate") : "You"; }
+// What the page knows of the team: the board server's link ({state, name, memberId, role, hub, ...}) and the roster
+// from the hub, read by loadTeam. Null until the first answer, and on a page without the board's server.
+let team = null;
+function teamJoined() { return !!(team && team.link && team.link.state !== "not joined"); }
+async function loadTeam() {
+  if (!(window.board && window.board.team)) return;
+  try { team = await window.board.team.info(); } catch (e) { team = null; }
+  render();
+}
+function teamCall(action, body, button) {
+  if (button) button.disabled = true;
+  return window.board.team[action](body).then(() => { clearSendFailure(); }, (e) => { if (button) button.disabled = false; fail(e); throw e; });
+}
+// The cards a note can go under: the person's open cards with a number, not the note itself and not another note.
+function underChoices(s) {
+  return state.streams.filter(c => c.id !== s.id && hasNumber(c) && !c.archived && c.state !== "done" && c.state !== "incoming")
+    .sort((a, b) => a.no - b.no || (a.sub || 0) - (b.sub || 0));
+}
+function underSelect(s, value, changed) {
+  const pick = el("select", "line teamunder"); pick.id = "under-" + s.id; pick.setAttribute("aria-label", "Under which card");
+  pick.append(Object.assign(el("option", null, "Not under a card"), { value: "" }));
+  for (const c of underChoices(s)) { const o = el("option", null, cardLabel(c) + " " + (c.title || c.id)); o.value = c.id; o.selected = c.id === value; pick.append(o); }
+  pick.addEventListener("change", () => changed(pick.value));
+  return pick;
+}
+// A team note's item: who sent it and to whom, its text, and the person's options. A received note: Take it
+// (optionally under one of the person's cards), Reply to the sender, Reply to all for a group note, Done with the
+// box's text as the answer. An FYI note, and a card of answers to the person's own note, have Got it alone.
+function teamItem(item) {
+  const s = state.streams.find(x => x.id === item.stream) || { id: item.stream, team: {} };
+  const t = s.team || {}, closed = item.status !== "open";
+  const card = el("div", "item team" + (closed ? " closed" : ""));
+  card.id = "src-" + item.stream + "-i" + item.id;
+  const head = el("div", "item-head");
+  head.append(el("span", "chip", item.fyi ? "FYI" : "note"), rich("span", "item-title", item.title || ""));
+  if (item.at) head.append(el("span", "stream-meta", showTime(item.at, "stamp")));
+  card.append(head);
+  const from = item.by && item.by.name || "A teammate";
+  const to = Array.isArray(t.to) && t.to.length ? t.to.map(m => m.id === (team && team.link && team.link.memberId) ? "you" : m.name).join(", ") : "you";
+  card.append(el("div", "wait", t.role === "answers" ? "From " + from + ", on your note." : "From " + from + " to " + to + "."));
+  if (item.blocks) card.append(renderBlocks(item.blocks, { stream: item.stream, item: item.id }));
+  if (closed) { if (item.reply) card.append(said("You", item.reply)); return card; }
+  if (state.canWrite) card.append(teamControls(s, item));
+  return card;
+}
+// The box and the buttons that answer a team note: on its open item, and in the note box once the person took it.
+function teamControls(s, item) {
+  const t = s.team || {}, incoming = s.state === "incoming", gotItOnly = !!item.fyi || t.role === "answers";
+  const box = el("div", "teamform");
+  const dk = "team:" + s.id, d = drafts[dk] || (drafts[dk] = { reply: "", under: "" });
+  const sender = t.from && t.from.name || "the sender";
+  if (!gotItOnly) {
+    const ta = el("textarea"); ta.id = "teamtext-" + s.id; ta.value = d.reply; ta.setAttribute("aria-label", "Answer to " + sender);
+    ta.placeholder = "A reply to " + sender + ", or the answer that comes with Done";
+    ta.addEventListener("input", () => { d.reply = ta.value; });
+    box.append(ta);
+  }
+  const row = el("div", "row actions");
+  const text = () => d.reply.trim();
+  const after = () => { delete drafts[dk]; };
+  if (gotItOnly) {
+    const ok = el("button", "primary", "Got it");
+    ok.addEventListener("click", () => teamCall("done", { card: s.id }, ok).then(after, () => {}));
+    row.append(ok);
+  } else {
+    if (incoming) {
+      const take = el("button", "primary", "Take it");
+      take.addEventListener("click", () => teamCall("take", { card: s.id, under: d.under || undefined }, take).then(after, () => {}));
+      row.append(take, underSelect(s, d.under, (v) => { d.under = v; }));
+    }
+    const reply = el("button", null, "Reply to " + sender);
+    reply.addEventListener("click", () => { if (text()) teamCall("reply", { card: s.id, text: text() }, reply).then(after, () => {}); });
+    row.append(reply);
+    if (Array.isArray(t.to) && t.to.length > 1) {
+      const all = el("button", null, "Reply to all");
+      all.addEventListener("click", () => { if (text()) teamCall("reply", { card: s.id, text: text(), all: true }, all).then(after, () => {}); });
+      row.append(all);
+    }
+    const done = el("button", null, "Done");
+    done.title = "Moves the card to done and tells " + sender + ", with the box's text as the answer";
+    done.addEventListener("click", () => teamCall("done", { card: s.id, text: text() || undefined }, done).then(after, () => {}));
+    row.append(done);
+  }
+  box.append(row);
+  return box;
+}
+// A received note the person took and has not finished: its controls stay in the card's note box.
+function takenNote(s) {
+  const t = s.team || {};
+  if (t.role !== "recipient" || s.state === "incoming" || s.state === "done" || s.archived) return null;
+  return state.items.find(i => i.stream === s.id && i.askedBy === "team") || { stream: s.id, fyi: t.fyi };
+}
+
+// Send to... and Move under..., two buttons in a card's note box, each opening a small form above the note. The
+// forms keep what was typed in `sendingTo` and `movingUnder`, per card id, so a re-render keeps it.
+const sendingTo = {}, movingUnder = {};
+function cardTeamButtons(s) {
+  const buttons = [];
+  if (window.board && window.board.team && teamJoined() && !(s.id in sendingTo)) {
+    const b = el("button", null, "Send to..."); b.addEventListener("click", () => { sendingTo[s.id] = { to: [], text: "", fyi: false, track: true }; render(); });
+    buttons.push(b);
+  }
+  if (window.board && window.board.moveUnder && !(s.id in movingUnder) && s.state !== "incoming") {
+    const b = el("button", null, "Move under..."); b.addEventListener("click", () => { movingUnder[s.id] = { parent: "" }; render(); });
+    buttons.push(b);
+  }
+  return buttons;
+}
+function sendForm(s) {
+  const f = sendingTo[s.id], me = team && team.link && team.link.memberId;
+  const form = el("div", "teamform"); form.setAttribute("role", "group"); form.setAttribute("aria-label", "Send to the team");
+  const who = el("div", "opts");
+  const members = (team && team.members || []).filter(m => m.id !== me);
+  const everyone = el("button", "opt", "Everyone"); everyone.setAttribute("aria-pressed", String(f.to === "all"));
+  everyone.addEventListener("click", () => { f.to = f.to === "all" ? [] : "all"; render(); });
+  who.append(el("span", "sub", "Send to"), everyone);
+  for (const m of members) {
+    const on = Array.isArray(f.to) && f.to.includes(m.id);
+    const b = el("button", "opt", m.name); b.setAttribute("aria-pressed", String(on));
+    b.addEventListener("click", () => { f.to = (Array.isArray(f.to) ? f.to : []).filter(x => x !== m.id).concat(on ? [] : [m.id]); render(); });
+    who.append(b);
+  }
+  if (!members.length) who.append(el("span", "wait", team && team.rosterError ? "The hub did not answer: " + team.rosterError : "Nobody else on the team yet."));
+  const ta = el("textarea"); ta.id = "sendtext-" + s.id; ta.value = f.text; ta.placeholder = "The note: what you need, or what they should know";
+  ta.setAttribute("aria-label", "Note to the team");
+  const ticks = el("div", "row");
+  const tick = (label, key, changed) => {
+    const l = el("label", "check"), box = el("input"); box.type = "checkbox"; box.checked = f[key];
+    box.addEventListener("change", () => { f[key] = box.checked; if (changed) changed(); render(); });
+    l.append(box, document.createTextNode(" " + label)); return l;
+  };
+  ticks.append(tick("FYI, no answer expected", "fyi", () => { f.track = !f.fyi; }), tick("Keep a tracking card", "track"));
+  const send = el("button", "primary", "Send");
+  const ready = () => (f.to === "all" || f.to.length > 0) && f.text.trim() !== "";
+  send.disabled = !ready();
+  // Typing draws nothing, so the box keeps the focus: it sets the button itself.
+  ta.addEventListener("input", () => { f.text = ta.value; send.disabled = !ready(); });
+  send.addEventListener("click", () => teamCall("send", { card: s.id, to: f.to, text: f.text.trim(), fyi: f.fyi, track: f.track }, send).then(() => { delete sendingTo[s.id]; render(); }, () => {}));
+  const cancel = el("button", null, "Cancel"); cancel.addEventListener("click", () => { delete sendingTo[s.id]; render(); });
+  const actions = el("div", "row"); actions.append(send, cancel);
+  form.append(who, ta, ticks, actions);
+  return form;
+}
+// Moving a card under another card gives it that card's number and the next sub (W57 becomes W20.7); it keeps
+// "was W57". Its children move with it. The board's server writes the batch.
+function moveForm(s) {
+  const m = movingUnder[s.id];
+  const form = el("div", "teamform"); form.setAttribute("role", "group"); form.setAttribute("aria-label", "Move under");
+  const row = el("div", "row");
+  const pick = underSelect(s, m.parent, (v) => { m.parent = v; render(); });
+  pick.firstChild.textContent = "Choose a card";
+  const move = el("button", "primary", "Move"); move.disabled = !m.parent;
+  move.addEventListener("click", async () => {
+    move.disabled = true;
+    try { await window.board.moveUnder(s.id, m.parent); delete movingUnder[s.id]; clearSendFailure(); render(); } catch (e) { move.disabled = false; fail(e); }
+  });
+  const cancel = el("button", null, "Cancel"); cancel.addEventListener("click", () => { delete movingUnder[s.id]; render(); });
+  row.append(el("span", "sub", "Move under"), pick, move, cancel);
+  form.append(row, el("div", "hint", "The card takes that card's number and keeps its own as \"was " + (hasNumber(s) ? cardLabel(s) : "...") + "\". Its children move with it."));
+  return form;
 }
 
 // Chat shows a card's last five lines, with links above them to show more. What a card shows is kept for the visit,
@@ -1838,7 +2177,7 @@ function chatLinks(lines, start) {
 function showLines(id, first) {
   const chat = chatOf(id), box = document.getElementById("talk-" + id), top = box && box.firstElementChild;
   const before = top ? { id: top.id, top: top.getBoundingClientRect().top } : null;
-  const lines = chatLines(id), shorter = chatStart(lines, first) > chatStart(lines, chat.first);
+  const lines = cardEntries(id), shorter = chatStart(lines, first) > chatStart(lines, chat.first);
   chat.first = first; render();
   if (shorter) { keepCardInView(id); return; }
   const again = before && document.getElementById(before.id);
@@ -1856,7 +2195,7 @@ function jumpInChat(id, step) {
   const chat = chatOf(id), count = chat.matches.length;
   if (!count) return;
   chat.at = chatJump(chat.at, count, step);
-  revealLine(chat, chatLines(id), chat.matches[chat.at]);
+  revealLine(chat, cardEntries(id), chat.matches[chat.at]);
   render();
   const hit = document.querySelector("#talk-" + id + " .said.current");
   if (hit) scrollToTarget(hit);
@@ -1882,13 +2221,14 @@ function chatFind(s, chat) {
   bar.append(box, count, newest);
   return bar;
 }
-// "Full text", per browser: under the last line of a turn on this card, the text Claude wrote in the terminal in that
-// turn, folded. The plugin's Stop hook keeps a turn in which the session wrote lines through board.py, with those
+// "Full text", per browser, on unless the person turned it off: Claude's lines of a turn on this card give way to one
+// entry at the place of the turn's last line, with the text Claude wrote in the terminal in that turn shown open, and
+// the lines themselves in a fold under it. The plugin's Stop hook keeps a turn in which the session wrote lines through board.py, with those
 // lines' ids as `lines`. The page asks the board's server for a card's turns only while Full text is on and the card's
 // Chat is shown, and asks again when a new line of Claude's arrives on the card, when the server says it kept a new
 // turn for the card (it keeps a turn after the turn's last line), and when Full text is ticked on. A failed ask is
 // tried again at the next drawing. Until an answer comes, none show.
-let fullOn = storedOn("board-full-text");
+let fullOn = (() => { try { return localStorage.getItem("board-full-text") !== "off"; } catch (e) { return true; } })();
 const turnsOf = {};  // stream id -> { key: the ids of Claude's lines asked for, turns, asking, again }
 function cardTurns(s, lines) {
   const key = lines.filter(t => t.who === "claude").map(t => t.id).join("\n");
@@ -1911,6 +2251,16 @@ function turnsChanged(streams) {
   if (fullOn) render();
 }
 function turnOf(t, turns) { return turns.find(x => Array.isArray(x.lines) && x.lines.includes(t.id)) || null; }
+// The chat's entries, oldest first, as lines: with Full text on, Claude's lines of a turn give way to the turn's last
+// line, which stands for the whole turn. The chat's window ("the last five", "Show N earlier"), its links and its
+// search count these entries.
+function chatEntries(lines, turns) {
+  const last = new Map();
+  for (const t of lines) { const turn = t.who === "claude" ? turnOf(t, turns) : null; if (turn) last.set(turn.id, t); }
+  return lines.filter(t => { const turn = t.who === "claude" ? turnOf(t, turns) : null; return !turn || last.get(turn.id) === t; });
+}
+// A card's entries outside its drawing (the chat's links, Enter in its search, Go to source): its turns as last asked.
+function cardEntries(id) { return chatEntries(chatLines(id), fullOn && turnsOf[id] ? turnsOf[id].turns : []); }
 function fullTextBox(s) {
   const box = el("input"); box.type = "checkbox"; box.id = "full-" + s.id; box.checked = fullOn;
   box.addEventListener("change", () => { fullOn = box.checked; saveOn("board-full-text", fullOn); if (fullOn) turnsChanged(Object.keys(turnsOf)); else render(); });
@@ -1926,18 +2276,17 @@ function talkFace(s) {
   const fullRow = fullOffered ? fullTextBox(s) : null;
   if (fullRow) face.append(fullRow);
   const turns = fullOn && fullOffered ? cardTurns(s, lines) : [];
-  const chat = chatOf(s.id), from = chatStart(lines, chat.first);
-  // The index of the last line of each turn on this card, by the turn's id.
-  const lastOfTurn = new Map();
-  lines.forEach((t, n) => { const turn = turnOf(t, turns); if (turn) lastOfTurn.set(turn.id, n); });
-  const kinds = { ask: "asked", answer: "answered", update: "update", reply: "reply", click: "pressed", note: "note", chat: "in the chat", resume: "Back from park" };
+  const entries = chatEntries(lines, turns);
+  const chat = chatOf(s.id), from = chatStart(entries, chat.first);
+  const turnOfLine = (t) => t.who === "claude" ? turnOf(t, turns) : null;
+  const kinds = { ask: "asked", answer: "answered", update: "update", reply: "reply", click: "pressed", note: "note", chat: "in the chat", resume: "Back from park", done: "done", taken: "took it", left: "left the team" };
   // Every line is drawn, so the search reads the line's text, and the terminal text folded under it, as the person
   // sees them, less the Copy buttons of their code boxes; only the lines shown go on the page.
   const searchText = (node) => { const read = node.cloneNode(true); read.querySelectorAll(".copy").forEach(b => b.remove()); return read.textContent; };
-  const drawn = lines.map((t, n) => {
+  const drawLine = (t) => {
     const item = t.item ? state.items.find(i => i.id === t.item) : null;
-    const d = el("div", "said" + (t.who === "claude" ? " claude" : "") + (t.kind === "resume" ? " resume" : ""));
-    const who = el("div", "who"); who.append(el("b", null, t.who === "claude" ? "Claude" : "You"));
+    const d = el("div", "said" + (t.who === "claude" ? " claude" : t.who === "team" ? " team" : "") + (t.kind === "resume" ? " resume" : ""));
+    const who = el("div", "who"); who.append(el("b", null, whoName(t)));
     who.append(document.createTextNode(" · " + showTime(t.at, "stamp") + " " + zoneLabel(logTime(t.at)) + " · " + (kinds[t.kind] || t.kind || "") + (item && t.who !== "claude" ? " on: " : "")));
     if (item && t.who !== "claude") who.append(zoneTimes(item.title || ""));
     const parts = t.who !== "claude" ? splitChoice(t.text || "", item) : { choice: "", reply: t.text || "" };
@@ -1947,33 +2296,50 @@ function talkFace(s) {
     // The person's line on an item carries what Claude had written there, since the item itself is settled by now.
     const asked = t.who !== "claude" ? askedFold(item, "talk-" + t.id) : null;
     if (asked) d.append(asked);
-    const turn = turnOf(t, turns);
-    if (!turn || lastOfTurn.get(turn.id) !== n) return { t, d, text: searchText(txt) };
+    return { d, txt };
+  };
+  // With Full text on, a turn shows as one entry at the place of its last line on this card: "in the terminal", the
+  // turn's text open, and its lines on the card in a fold under it. The entry's search text is the turn's text and
+  // its lines; `foldText`, its lines alone, says whether a match lies in the fold.
+  const drawn = entries.map((t) => {
+    const turn = turnOfLine(t);
+    if (!turn) { const { d, txt } = drawLine(t); return { t, d, text: searchText(txt) }; }
+    const own = lines.filter(x => turnOfLine(x) === turn), short = own.map(drawLine);
+    const d = el("div", "said claude turn"); d.id = "turn-" + s.id + "-" + turn.id;
+    const at = turn.end || t.at;
+    const who = el("div", "who"); who.append(el("b", null, "Claude"), document.createTextNode(" · " + showTime(at, "stamp") + " " + zoneLabel(logTime(at)) + " · in the terminal"));
     const full = el("div", "txt"); full.append(structured(turn.text));
-    d.append(fold("turn-" + s.id + "-" + turn.id, "What Claude wrote in the terminal at " + showTime(turn.end, "time") + " " + zoneLabel(logTime(turn.end)), [full]));
-    return { t, d, text: searchText(txt) + "\n" + searchText(full) };
+    const folded = short.map((x, k) => pinnable(x.d, s.id, { from: "talk", talk: own[k].id }, own[k].text || ""));
+    const foldId = "turnlines-" + s.id + "-" + turn.id, foldText = short.map(x => searchText(x.txt)).join("\n");
+    const linesFold = fold(foldId, "Lines on the card (" + own.length + ")", folded);
+    d.append(who, full, linesFold);
+    return { t, d, turn: true, text: searchText(full) + "\n" + foldText, foldText, linesFold, foldId };
   });
   chat.matches = chatMatches(drawn.map(x => x.text), chat.find);
   if (chat.at >= chat.matches.length) chat.at = -1;
-  if (lines.length > CHAT_LAST) {
+  // The current match inside a turn's folded lines opens that fold.
+  const currentHit = chat.at >= 0 ? drawn[chat.matches[chat.at]] : null;
+  if (currentHit && currentHit.linesFold && chatMatches([currentHit.foldText], chat.find).length) { currentHit.linesFold.open = true; openFolds.add(currentHit.foldId); }
+  if (entries.length > CHAT_LAST) {
     const bar = chatFind(s, chat);
     // In a long chat the checkbox moves from its own row to the right end of the search row, which stays in view.
     if (fullRow) { const label = fullRow.querySelector("label"); label.classList.add("findend"); bar.append(label); fullRow.remove(); }
     face.append(bar);
   }
-  const links = chatLinks(lines, from);
+  const links = chatLinks(entries, from);
   if (links.length) {
     const row = el("div", "row");
     for (const [label, first] of links) { const b = el("button", "linkbtn", label); b.addEventListener("click", () => showLines(s.id, first)); row.append(b); }
     face.append(row);
   }
   const box = el("div", "talk"); box.id = "talk-" + s.id;
-  const newestYours = lines.filter(t => t.who !== "claude").pop();
+  const newestYours = lines.filter(t => t.who === "you").pop();
   const current = chat.at >= 0 ? chat.matches[chat.at] : -1;
   for (let n = from; n < drawn.length; n++) {
-    const { t, d } = drawn[n];
+    const { t, d, turn } = drawn[n];
     if (chat.matches.includes(n)) d.className += n === current ? " hit current" : " hit";
-    box.append(pinnable(d, s.id, { from: "talk", talk: t.id }, t.text || ""));
+    // A turn's entry has no pin control of its own: its lines in the fold keep theirs.
+    box.append(turn ? d : pinnable(d, s.id, { from: "talk", talk: t.id }, t.text || ""));
     const status = t === newestYours ? chatStatus(lineItem(t), waits(cardSession(s))) : "";
     if (status) box.append(el("div", "wait", status));
   }
@@ -2049,19 +2415,33 @@ function pinBody(s, p, holds) {
   const source = holds && !p.blockType ? pinnedBlock(s, p) : null;
   const type = p.blockType || (source && source.t);
   if (type === "code" || type === "note") { txt.append(codeBox({ t: type, v: p.text || "" })); return txt; }
+  if (type === "table") { txt.append(structured(pinTableMarkdown(p.text || ""))); return txt; }
   txt.append(structured(p.text || "")); return txt;
+}
+// A table pin keeps its rows as "cell | cell" lines (blockText). Written back as a Markdown table, the first row its
+// head, it is drawn the way the block is. A "|" inside a cell is escaped so it stays in its cell.
+function pinTableMarkdown(text) {
+  const rows = String(text).split("\n").filter(line => line.trim()).map(line => line.split(" | ").map(cell => cell.replace(/\|/g, "\\|")));
+  if (!rows.length) return "";
+  const line = (cells) => "| " + cells.join(" | ") + " |";
+  return [line(rows[0]), line(rows[0].map(() => "---"))].concat(rows.slice(1).map(line)).join("\n");
 }
 function goToSource(s, p) {
   tabs[s.id] = p.talk ? "talk" : p.item ? "needs" : "updates";
   if (p.item) openFolds.add("closed-" + s.id);
   if (p.talk) {
-    const lines = chatLines(s.id), at = lines.findIndex(t => t.id === p.talk);
-    if (at >= 0) revealLine(chatOf(s.id), lines, at);
+    // A line folded under a turn's full text is found at the turn's entry.
+    const turns = fullOn && turnsOf[s.id] ? turnsOf[s.id].turns : [], turn = turnOf({ id: p.talk }, turns);
+    const entries = cardEntries(s.id), at = entries.findIndex(t => t.id === p.talk || (!!turn && turnOf(t, turns) === turn));
+    if (at >= 0) revealLine(chatOf(s.id), entries, at);
   }
   flipId = s.id; render();
   // A settled item does not show its blocks, so fall back to the item, then to the card.
   const key = sourceKey(p);
   const target = (key && document.getElementById("src-" + s.id + "-" + key)) || (p.item && document.getElementById("src-" + s.id + "-i" + p.item)) || document.getElementById("head-" + s.id);
+  // A chat line folded under a turn's full text: its fold opens.
+  const folded = target.closest("details.fold");
+  if (folded) folded.open = true;
   target.classList.add("flash"); scrollToTarget(target);
 }
 function pinsFace(s) {
@@ -2116,6 +2496,17 @@ function titlePencil(s) {
   b.addEventListener("click", () => {
     renaming[s.id] = String(s.title || ""); render();
     const box = document.getElementById("rename-" + s.id); if (box) { box.focus(); box.select(); }
+  });
+  return b;
+}
+// A done card's archive button in its title row and in its split view row, the same write as "Move to archive" inside
+// the card. The click stays with the button: the card does not open, close or get chosen.
+function titleArchive(s) {
+  const b = el("button", "titlepen titlearchive"); b.append(archiveIcon());
+  b.title = "Move to archive"; b.setAttribute("aria-label", "Move to archive");
+  b.addEventListener("click", async (ev) => {
+    ev.stopPropagation(); b.disabled = true;
+    try { await state.db.doc("streams/" + s.id).update({ archived: true }); clearSendFailure(); } catch (e) { fail(e); }
   });
   return b;
 }
@@ -2185,7 +2576,7 @@ function newsPills(f) {
 // nothing, and it has no drag handle.
 function renderStream(s, inPane) {
   const f = facts(s);
-  const card = el("div", "stream" + (f.open.length ? " need" : f.unread ? " unread" : "")); card.dataset.stream = s.id;
+  const card = el("div", "stream" + frameClasses(s, f) + (s.parent && !inPane ? " child" : "")); card.dataset.stream = s.id;
   const isOpen = inPane || expanded[s.id] === true;  // every card starts closed; only an explicit choice opens it
   // While the title is being edited the head is a plain block, since a text box inside a button does not take
   // clicks in every browser, and a click in it must not open or close the card.
@@ -2194,9 +2585,12 @@ function renderStream(s, inPane) {
   const head = el(editingTitle || inPane ? "div" : "button", "stream-head" + (movable ? " movable" : "")); head.id = "head-" + s.id; head.setAttribute("aria-expanded", String(isOpen));
   const title = el("span", "stream-title");
   if (hasNumber(s)) title.append(numberChip(s));
+  if (s.formerNo) { const was = el("span", "wasno", "was " + s.formerNo); was.title = "Moved under another card; it was " + s.formerNo; title.append(was); }
   if (editingTitle) title.append(titleBox(s));
   else {
     title.append(document.createTextNode(s.title || s.id));
+    // The archive button goes first: it is always shown, and the pencil keeps its place, hidden until hover, after it.
+    if (s.state === "done" && !s.archived && state.canWrite) title.append(titleArchive(s));
     if (!s.archived && state.canWrite) title.append(titlePencil(s));
   }
   if (movable) head.append(dragHandle(s));
@@ -2208,13 +2602,17 @@ function renderStream(s, inPane) {
   head.append(badges);
   markParked(s, head, title);
   markSchedule(s, head, title);
-  if (!editingTitle && !inPane) head.addEventListener("click", (ev) => { if (ev.target.closest(".wno, .titlepen, .grip, .parkline, .backlink")) return; expanded[s.id] = !isOpen; render(); if (!isOpen && tabs[s.id] === "talk") showNewest(s.id); });
+  // A parent's child chips: on a closed card at the end of the head, on an open one under the summary.
+  const chips = childChips(s);
+  if (chips && !isOpen) head.append(chips);
+  if (!editingTitle && !inPane) head.addEventListener("click", (ev) => { if (ev.target.closest(".wno, .titlepen, .grip, .parkline, .backlink, .childchip")) return; expanded[s.id] = !isOpen; render(); if (!isOpen && tabs[s.id] === "talk") showNewest(s.id); });
   card.append(head);
   if (!isOpen) return card;
   head.className += " stick";
   const lead = el("div", "lead");
   if (f.unread && s.news) lead.append(timed("div", "stream-news", s.news));
   if (s.summary) lead.append(timed("div", "stream-line", s.summary));
+  if (chips) lead.append(chips);
   if (lead.children.length) card.append(lead);
 
   const shownTabs = cardTabs(s, f);
@@ -2347,23 +2745,25 @@ function watchCardParts() {
 }
 function render() {
   if (dragging) return;  // the drop draws the page again
+  drawnAt = Date.now();
   const active = document.activeElement; const keep = active && active.id ? { id: active.id, a: active.selectionStart, b: active.selectionEnd } : null;
   // In split view the pane's scroll is kept, and the order of the cards moves nothing: the pane holds one card.
   const pane = cardPane(), y = pane ? pane.scrollTop : window.scrollY;
   const anchor = pane ? null : readingAnchor(); const orderBefore = liveCards().map(c => c.dataset.stream).join("\n");
   drawView();
+  drawTeam();
   const err = document.getElementById("err"); err.hidden = !state.error; err.textContent = state.error;
   const sb = document.getElementById("streams");
   let fellBack = false;
   if (state.loaded < COLLECTIONS.length && !state.error) sb.replaceChildren(el("div", "empty", "Loading the board…"));
   else {
-    const session = chosenSession();
+    const session = chosenSession(); shownSession = session;
     const live = liveOrder(state.streams.filter(x => !x.archived)).filter(x => inSession(x, session));
     const old = state.streams.filter(x => x.archived && inSession(x, session)).sort(archiveOrder);
     // In split view the archive's rows are in the list, and #streams, the pane, holds the chosen card alone.
     const split = splitShown();
     if (split) fellBack = drawSplit(live, old); else sb.replaceChildren(...live.map(s => renderStream(s)));
-    document.getElementById("archiveSec").hidden = split || !old.length;
+    document.getElementById("archiveSec").hidden = split || !old.length || teamOn;
     document.getElementById("archiveSum").textContent = "Archive (" + old.length + ")";
     document.getElementById("archive").replaceChildren(...(split ? [] : old.map(s => renderStream(s))));
     const anyLive = state.streams.some(x => !x.archived);
@@ -2374,6 +2774,7 @@ function render() {
   renderBar();
   drawSessionChoice();
   renderLog();
+  if (teamOn) for (const id of ["sessionTabs", "logSec"]) document.getElementById(id).hidden = true;
   // A row of the split view's list takes the focus back without scrolling the list, which drawSplit put back in place.
   if (keep) { const e = document.getElementById(keep.id); if (e) { e.focus({ preventScroll: !!e.closest("#splitList") }); try { e.setSelectionRange(keep.a, keep.b); } catch (x) {} } }
   // The window, or in split view the pane, goes back where it was. A switch between the views starts at the top.
@@ -2466,16 +2867,15 @@ function showVersion() {
   window.board.ping().then(p => {
     menuVersion.hidden = !p.version;
     menuVersion.textContent = p.version ? "river-board " + p.version : "";
-    showInstalled(p);
+    showUpdate(p);
   }).catch(() => {});
 }
-// The note in the header when Claude Code has installed a newer river-board than the server that runs this board, from
-// the server's ping: {version} is the running server's, {installed} the newest installed one or null. A server run
-// from a newer checkout than the installed copy shows nothing. Asked when the page opens, with the meters every 30
-// seconds, and when the menu opens.
+// The update dot, from the server's ping: {version} is the running server's, {installed} the newest river-board
+// Claude Code installed or null, {published} the newest the marketplace publishes or null (see board_updates.py).
+// Asked when the page opens, with the meters every 30 seconds, and when the menu opens.
 function checkInstalled() {
   if (!(window.board && window.board.ping)) return;
-  window.board.ping().then(showInstalled).catch(() => {});
+  window.board.ping().then(showUpdate).catch(() => {});
 }
 // True when version text `a` is above `b`, part by part as numbers. Text that is not a version is never above.
 function versionAbove(a, b) {
@@ -2487,13 +2887,75 @@ function versionAbove(a, b) {
   }
   return false;
 }
-function showInstalled(p) {
-  const note = document.getElementById("installedNote"), chip = document.getElementById("installedChip");
-  const newer = versionAbove(p.installed, p.version);
-  note.hidden = !newer;
-  chip.textContent = newer ? "river-board " + p.installed + " is installed: type /reload-plugins in your sessions" : "";
-  chip.title = newer ? "river-board " + p.installed + " is installed and this board's server runs " + p.version + ". Type /reload-plugins in each running session. The board's server moves to the new version at the next board command. If this board runs from a checkout of the plugin, pull it." : "";
+// The dot's state, the most urgent of three, or null: the server runs a newer version than the one this page was
+// served by (reload the page), Claude Code installed a newer one than the server runs (reload the sessions), or the
+// marketplace publishes a newer one than is installed (update). `tip` shows on hover, `more` in What's new.
+function updateState(p, pageVersion) {
+  if (versionAbove(p.version, pageVersion)) {
+    const tip = "river-board " + p.version + " is running: reload this page";
+    return { kind: "page", version: p.version, tip, more: tip + ". This page still runs " + pageVersion + "." };
+  }
+  if (versionAbove(p.installed, p.version)) {
+    return { kind: "sessions", version: p.installed, tip: "river-board " + p.installed + " is installed: type /reload-plugins in your sessions",
+             more: "river-board " + p.installed + " is installed and this board's server runs " + p.version + ". Type /reload-plugins in each running session. The board's server moves to the new version at the next board command. If this board runs from a checkout of the plugin, pull it." };
+  }
+  if (versionAbove(p.published, p.installed)) {
+    const tip = "river-board " + p.published + " is published. To update: type /plugin, open the Marketplaces tab, select the marketplace, choose Update marketplace, then type /reload-plugins in each running session.";
+    return { kind: "published", version: p.published, tip, more: tip + " Installed: " + p.installed + "." };
+  }
+  return null;
 }
+// What the dot shows, kept for What's new. The dot stops pulsing once What's new was opened for that state and version.
+let updateShown = null;
+const UPDATE_SEEN = "board-update-seen";
+function updateSeen(shown) { try { return localStorage.getItem(UPDATE_SEEN) === shown.kind + " " + shown.version; } catch (e) { return false; } }
+function showUpdate(p) {
+  updateShown = updateState(p, window.board && window.board.version);
+  const wrap = document.getElementById("updateWrap"), dot = document.getElementById("updateDot");
+  wrap.hidden = !updateShown;
+  if (!updateShown) return;
+  dot.className = "updatedot " + updateShown.kind + (updateSeen(updateShown) ? "" : " pulse");
+  dot.setAttribute("aria-label", updateShown.tip + ". Opens What's new.");
+  document.getElementById("updateTip").textContent = updateShown.tip;
+}
+// What's new: the changelog the board's server sends, newest first, each version with its date and its lines, the
+// versions above the one this page runs marked New. With the dot showing, its full text comes first.
+const newsDialog = document.getElementById("newsDialog");
+async function openNews() {
+  const notice = document.getElementById("newsNotice"), body = document.getElementById("newsBody");
+  notice.hidden = !updateShown;
+  notice.textContent = updateShown ? updateShown.more : "";
+  if (updateShown) {
+    keepChoice(UPDATE_SEEN, updateShown.kind + " " + updateShown.version);
+    document.getElementById("updateDot").classList.remove("pulse");
+  }
+  body.replaceChildren(el("div", "wait", "Loading…"));
+  if (!newsDialog.open) newsDialog.showModal();
+  try {
+    drawNews(await window.board.changelog(), window.board.version);
+  } catch (e) {
+    body.replaceChildren(el("div", "err", "The board's server did not send the changelog: " + (e && e.message || "no answer") + "."));
+  }
+}
+function drawNews(entries, running) {
+  const body = document.getElementById("newsBody");
+  if (!entries.length) { body.replaceChildren(el("div", "empty", "No changelog came with this version.")); return; }
+  body.replaceChildren(...entries.map(entry => {
+    const head = el("div", "newshead");
+    head.append(el("span", "newsno", entry.title), el("span", "newsdate", entry.date));
+    if (versionAbove(entry.version, running)) head.append(el("span", "newtag", "New"));
+    const list = el("ul");
+    for (const line of entry.lines) list.append(el("li", null, line));
+    const section = el("section", "newsver");
+    section.append(head, list);
+    return section;
+  }));
+}
+document.getElementById("updateDot").addEventListener("click", openNews);
+// Without the board's server (a page opened another way) there is no changelog to show.
+document.getElementById("newsOpen").hidden = !(window.board && window.board.changelog);
+document.getElementById("newsOpen").addEventListener("click", () => { showMenu(false); openNews(); });
+document.getElementById("newsClose").addEventListener("click", () => newsDialog.close());
 cog.addEventListener("click", () => showMenu(menu.hidden));
 document.addEventListener("click", (ev) => { if (!menu.hidden && !ev.target.closest(".menuwrap")) showMenu(false); });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !menu.hidden) { showMenu(false); cog.focus(); } });
@@ -2720,7 +3182,7 @@ function firstSentence(text) {
 }
 function logEntries() {
   const cards = new Map(state.streams.map(s => [s.id, s]));
-  const fromTalk = state.talk.map(t => ({ key: "t-" + t.id, at: t.at, text: t.text, who: t.who === "claude" ? "Claude" : "You", card: cards.get(t.stream) || null }));
+  const fromTalk = state.talk.map(t => ({ key: "t-" + t.id, at: t.at, text: t.text, who: whoName(t), card: cards.get(t.stream) || null }));
   const fromLog = state.log.map(l => ({ key: "l-" + l.id, at: l.at, text: l.text, who: "", card: null }));
   const all = fromTalk.concat(fromLog);
   for (const e of all) e.time = logTime(e.at);
@@ -3001,7 +3463,7 @@ const VIEWS = ["stacked", "split"];
 let viewChoice = storedChoice("board-view", VIEWS, "stacked");
 const SPLIT_MIN_PAGE = 720;
 function splitFits() { return window.innerWidth / pageZoom() >= SPLIT_MIN_PAGE; }
-function splitShown() { return viewChoice === "split" && splitFits(); }
+function splitShown() { return viewChoice === "split" && splitFits() && !teamOn; }
 function drawView() {
   const split = splitShown(), toggle = document.getElementById("viewToggle"), label = split ? "Stacked view" : "Split view";
   toggle.hidden = !splitFits(); toggle.title = label; toggle.setAttribute("aria-label", label);
@@ -3040,11 +3502,15 @@ function showChosen(id) { const pane = cardPane(); if (pane) pane.scrollTop = 0;
 // at the right. Its tooltip gives the title, the summary and what comes next whole, one to a line.
 function listRow(s) {
   const f = facts(s);
-  const row = el("button", "splitrow" + (f.open.length ? " need" : f.unread ? " unread" : "")); row.id = "row-" + s.id; row.dataset.stream = s.id;
+  const row = el("button", "splitrow" + frameClasses(s, f) + (s.parent ? " child" : "")); row.id = "row-" + s.id; row.dataset.stream = s.id;
   if (s.id === chosenId) row.setAttribute("aria-current", "true");
   const first = el("span", "rowline");
-  if (hasNumber(s)) first.append(el("span", "wno", cardLabel(s)));
-  first.append(el("span", "rowtitle", s.title || s.id), statePill(s, f));
+  if (hasNumber(s)) { const no = el("span", "wno"); no.append(el("span", "wnoW", "W"), cardLabel(s).slice(1)); first.append(no); }
+  first.append(el("span", "rowtitle", s.title || s.id));
+  if (s.state === "done" && !s.archived && state.canWrite) first.append(titleArchive(s));
+  first.append(statePill(s, f));
+  // Shown only when the list is narrow, where the pill is hidden: the card has an open ask.
+  if (f.open.length) first.append(el("span", "rowdot"));
   row.append(first);
   const summary = s.summary ? timed("span", "rowtext", s.summary) : null;
   if (summary) row.append(summary);
@@ -3101,10 +3567,10 @@ document.getElementById("splitList").addEventListener("keydown", (ev) => {
   if (row) { row.focus({ preventScroll: true }); showRow(chosenId); }
 });
 
-// The list's width, kept in this browser (board-split-width) in the page's own pixels, at least 240 and at most half
+// The list's width, kept in this browser (board-split-width) in the page's own pixels, at least 56 and at most half
 // the page; none kept means a third. The handle between list and pane drags it, Arrow Left and Arrow Right move it
 // while it has the focus, and a double-click puts it back to a third. The CSS clamps it again when the window changes.
-const LIST_MIN_WIDTH = 240, LIST_KEY_STEP = 24;
+const LIST_MIN_WIDTH = 56, LIST_KEY_STEP = 24;
 function splitWidth(px, pageWidth) { return Math.round(Math.max(LIST_MIN_WIDTH, Math.min(px, pageWidth / 2))); }
 function setListWidth(px) {
   const box = document.getElementById("split");
@@ -3392,10 +3858,10 @@ let pendingSel = null;
 function elementOf(node) { return node && (node.nodeType === 1 ? node : node.parentElement); }
 // The selected text as the card holds it: a time shown in the chosen zone gives back the text it was written as (its
 // tooltip), whole even when only part of it is selected, so the pin matches its source.
-function selectionText(sel) {
-  const copy = sel.getRangeAt(0).cloneContents();
+function selectionText(sel, range) {
+  const copy = (range || sel.getRangeAt(0)).cloneContents();
   const times = copy.querySelectorAll(".ztime");
-  if (!times.length) return sel.toString();
+  if (!times.length) return range ? range.toString() : sel.toString();
   for (const span of times) span.replaceWith(span.title);
   return copy.textContent;
 }
@@ -3414,6 +3880,61 @@ function selectionPin() {
   return Object.assign(source, { from: "selection", text: text.slice(0, 2000) });
 }
 document.addEventListener("selectionchange", () => { pendingSel = selectionPin(); pinSel.hidden = !pendingSel; });
+// The ? beside a selection of 2 characters or more inside one block or chat line of a card, where Explain is offered.
+// It opens Explain about the selected text with the block as context. It shows once the mouse is released, so it never
+// comes under the pointer while text is dragged over, and it follows the selection when the page scrolls. It stays
+// hidden while the Explain dialog is open and when it closes.
+const askSel = document.getElementById("askSel");
+let selectionAsk = null, pointerSelecting = false;
+function selectedInBlock() {
+  const sel = window.getSelection ? window.getSelection() : null;
+  if (!state.canWrite || !(window.board && window.board.explain) || !sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const active = document.activeElement;
+  if (active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT")) return null;
+  let range = sel.getRangeAt(0), clamped = false;
+  const from = elementOf(range.startContainer), to = elementOf(range.endContainer);
+  const wrap = from && from.closest(".pinrow");
+  if (!wrap || !to || !wrap.closest(".stream") || typeof wrap.explainText !== "string") return null;
+  if (to.closest(".pinrow") !== wrap) {
+    // A triple-click ends the selection at the start of the next block: when the part past this block holds no
+    // text, the selection ends with the block's own text.
+    const past = document.createRange();
+    past.setStartAfter(wrap);
+    past.setEnd(range.endContainer, range.endOffset);
+    if (past.toString().trim()) return null;
+    const node = wrap.firstElementChild;
+    range = range.cloneRange();
+    range.setEnd(node, node.childNodes.length);
+    clamped = true;
+  }
+  // The selection's own text leaves out what cannot be selected, such as the block's ?.
+  const text = selectionText(sel, clamped ? range : undefined).trim();
+  if (text.length < 2) return null;
+  return { stream: JSON.parse(wrap.dataset.source).stream, text: text.slice(0, 2000), block: wrap.explainText, wrap, range };
+}
+function placeSelectionAsk() {
+  selectionAsk = pointerSelecting || explainDialog.open ? null : selectedInBlock();
+  askSel.hidden = !selectionAsk;
+  if (!selectionAsk) return;
+  // Above the end of the selection, so it hides none of the selected line, or below it at the window's top edge; kept
+  // inside the window. Measured in window pixels, placed in the page's own, which the Size zoom scales.
+  const range = selectionAsk.range, rects = range.getClientRects();
+  const end = rects.length ? rects[rects.length - 1] : range.getBoundingClientRect(), zoom = pageZoom(), size = 22 * zoom;
+  askSel.style.left = Math.max(4, Math.min(end.right - size / 2, window.innerWidth - size - 8)) / zoom + "px";
+  askSel.style.top = (end.top - size - 4 >= 4 ? end.top - size - 4 : end.bottom + 4) / zoom + "px";
+}
+document.addEventListener("selectionchange", placeSelectionAsk);
+document.addEventListener("mousedown", (ev) => { if (ev.target !== askSel) pointerSelecting = true; }, true);
+document.addEventListener("mouseup", () => { pointerSelecting = false; setTimeout(placeSelectionAsk); }, true);
+document.addEventListener("scroll", () => { if (selectionAsk) placeSelectionAsk(); }, true);
+askSel.addEventListener("mousedown", (ev) => ev.preventDefault());  // keep the selection while the button is pressed
+askSel.addEventListener("click", () => {
+  if (!selectionAsk) return;
+  const asked = selectionAsk;
+  askSel.hidden = true; selectionAsk = null;
+  try { window.getSelection().removeAllRanges(); } catch (e) {}
+  openExplain(asked.stream, asked.text, null, asked.block);
+});
 pinSel.addEventListener("mousedown", (ev) => ev.preventDefault());  // keep the selection while the button is pressed
 pinSel.addEventListener("click", () => {
   if (!pendingSel) return;
@@ -3422,23 +3943,26 @@ pinSel.addEventListener("click", () => {
   addPin(fields, null);
 });
 
-// Explain. The question mark beside a block or a chat line asks the board's server, which asks Claude (see
-// board_explain.py), and the dialog shows the answer: what the piece says, then the terms a reader may not know in a
-// fold whose open or closed state is kept in this browser. A kept answer comes at once. The box under the answer asks
-// the person's own question about the piece; its answer shows the question in place of "What this says". A failed
-// call offers "Try again", which repeats it. Close or Escape closes the dialog and gives the focus back to the
-// question mark. An answer that arrives after the dialog closed or moved on is not shown.
+// Explain. The question mark beside a block or a chat line, or beside a selection inside one, opens the dialog with
+// the text quoted at the top and asks nothing yet: "Explain this" asks what it says, the box asks the person's own
+// question about it, and Cancel closes. The board's server asks Claude (see board_explain.py), with the block as
+// context for a selection. Each ask adds its own entry under the quote: what the piece says, or the question, then the
+// terms a reader may not know in a fold whose open or closed state is kept in this browser. A kept answer comes at
+// once. The box stays usable while an answer loads: a second ask waits for the one before it (the server answers one
+// at a time), also one asked before the dialog was closed and opened again. A failed ask offers "Try again". Close or Escape closes the dialog and gives the focus back to the
+// question mark. An answer that arrives after the dialog closed or moved on is not shown, and a waiting ask is not sent.
 const explainDialog = document.getElementById("explainDialog");
-let explaining = null;  // { stream, text, buttonId } while the dialog is open
+let explaining = null;  // { stream, text, block, buttonId } while the dialog is open
+let explainQueue = Promise.resolve();  // the asks of this page, one after another
 let explainTermsOpen = storedOn("board-explain-terms");
-function drawExplain(view) {
-  const body = document.getElementById("explainBody");
-  document.getElementById("explainAsk").disabled = !!view.loading;
-  if (view.loading) { body.replaceChildren(el("div", "wait", "Asking Claude…")); return; }
+function drawExplain(entry, view) {
+  const label = view.question ? el("p", "explainq", view.question) : el("div", "sub", "What this says");
+  if (view.waiting) { entry.replaceChildren(label, el("div", "wait", "Waiting for an earlier question to finish…")); return; }
+  if (view.loading) { entry.replaceChildren(label, el("div", "wait", "Asking Claude…")); return; }
   if (view.error) {
-    const again = el("button", null, "Try again"); again.addEventListener("click", () => askExplain(view.question));
+    const again = el("button", null, "Try again"); again.addEventListener("click", view.retry);
     const row = el("div", "row"); row.append(again);
-    body.replaceChildren(el("div", "err", view.error), row);
+    entry.replaceChildren(label, el("div", "err", view.error), row);
     return;
   }
   const answer = view.answer, terms = Array.isArray(answer.terms) ? answer.terms : [];
@@ -3453,18 +3977,29 @@ function drawExplain(view) {
     parts.push(fold);
   }
   if (answer.cached) parts.push(el("div", "hint", "Explained at " + showTime(answer.at, "stamp") + " " + zoneLabel(logTime(answer.at)) + "."));
-  body.replaceChildren(...parts);
+  entry.replaceChildren(...parts);
 }
-// Asks about the piece, with the person's question when there is one.
-async function askExplain(question) {
+// Adds an entry for one ask, with the person's question when there is one, and sends it once the asks before it end.
+function askExplain(question) {
   const asked = explaining;
-  drawExplain({ loading: true });
-  try {
-    const answer = await window.board.explain(Object.assign({ stream: asked.stream, text: asked.text }, question ? { question } : {}));
-    if (explaining === asked) drawExplain({ answer });
-  } catch (e) {
-    if (explaining === asked) drawExplain({ error: e && e.message || "The board's server did not answer.", question });
-  }
+  if (!asked) return;
+  const entry = el("div", "explainentry");
+  document.getElementById("explainBody").append(entry);
+  document.getElementById("explainClose").textContent = "Close";
+  drawExplain(entry, { waiting: true, question });
+  const send = async () => {
+    if (explaining !== asked) return;
+    drawExplain(entry, { loading: true, question });
+    const body = document.getElementById("explainBody");
+    body.scrollTop = body.scrollHeight;
+    try {
+      const answer = await window.board.explain(Object.assign({ stream: asked.stream, text: asked.text }, asked.block ? { block: asked.block } : {}, question ? { question } : {}));
+      if (explaining === asked) drawExplain(entry, { answer });
+    } catch (e) {
+      if (explaining === asked) drawExplain(entry, { error: e && e.message || "The board's server did not answer.", question, retry: () => { explainQueue = explainQueue.then(send).catch(() => {}); } });
+    }
+  };
+  explainQueue = explainQueue.then(send).catch(() => {});
 }
 function sendQuestion() {
   const box = document.getElementById("explainQuestion"), question = box.value.trim();
@@ -3472,22 +4007,122 @@ function sendQuestion() {
   box.value = "";
   askExplain(question);
 }
-function openExplain(stream, text, buttonId) {
-  explaining = { stream, text: String(text), buttonId };
-  const shown = explaining.text.length > 160 ? explaining.text.slice(0, 160) + "…" : explaining.text;
-  document.getElementById("explainOf").textContent = shown;
-  if (!explainDialog.open) explainDialog.showModal();
+// `block` is the block a selection was made in, sent as context; none when the whole block or chat line is asked about.
+function openExplain(stream, text, buttonId, block) {
+  explaining = { stream, text: String(text), block: block ? String(block) : "", buttonId };
+  document.getElementById("explainOf").textContent = explaining.text;
+  document.getElementById("explainBody").replaceChildren();
   document.getElementById("explainQuestion").value = "";
-  askExplain("");
+  document.getElementById("explainClose").textContent = "Cancel";
+  if (!explainDialog.open) explainDialog.showModal();
+  document.getElementById("explainThis").focus();
 }
+document.getElementById("explainThis").addEventListener("click", () => askExplain(""));
 document.getElementById("explainAsk").addEventListener("click", sendQuestion);
 enterSends(document.getElementById("explainQuestion"), () => document.getElementById("explainAsk").click());
 document.getElementById("explainClose").addEventListener("click", () => explainDialog.close());
 explainDialog.addEventListener("close", () => {
+  askSel.hidden = true; selectionAsk = null;
   const button = explaining && document.getElementById(explaining.buttonId);
   explaining = null;
   if (button) button.focus();
 });
+
+// The Team view, beside the board (the people button in the header): the roster with each member's time zone and
+// presence, this board's link to the hub with Leave, a box for an invite link when the board is not on a team, and
+// for an admin the invites and a new link. Presence comes from the hub: online (its board is connected and has a page
+// open, in the last 5 minutes), idle (connected), away (with when it was last seen). While the view is open it reads
+// the team again every 15 seconds; otherwise every minute, for Send to....
+let teamOn = false;
+const teamForm = { link: "", inviteName: "", inviteRole: "member", made: null, invites: null };
+function drawTeam() {
+  // The board's own parts step aside: the cards here, the archive, session tabs and log at the end of render().
+  document.getElementById("teamSec").hidden = !teamOn;
+  document.getElementById("split").hidden = teamOn;
+  const toggle = document.getElementById("teamToggle");
+  toggle.hidden = !(window.board && window.board.team); toggle.setAttribute("aria-pressed", String(teamOn));
+  if (!teamOn) return;
+  const body = document.getElementById("teamBody");
+  const link = team && team.link;
+  if (!link) { body.replaceChildren(el("div", "empty", "Reading the team…")); return; }
+  const parts = [];
+  if (link.state === "not joined") {
+    parts.push(el("p", "hint", "This board is not on a team. Paste the invite link an admin of the team's hub gave you."));
+    const input = el("input", "line"); input.id = "teamJoinLink"; input.placeholder = "http://<hub>:<port>/join/..."; input.value = teamForm.link;
+    input.addEventListener("input", () => { teamForm.link = input.value; });
+    const join = el("button", "primary", "Join");
+    join.addEventListener("click", () => teamCall("join", { link: teamForm.link.trim(), timeZone: deviceZone }, join).then(() => { teamForm.link = ""; loadTeam(); }, () => {}));
+    const row = el("div", "row"); row.append(join);
+    parts.push(input, row);
+    body.replaceChildren(...parts); return;
+  }
+  const line = el("div", "row");
+  line.append(el("span", null, (link.team || "Team") + " on " + link.hub + ", as " + link.name + (link.role === "admin" ? " (admin)" : "")),
+    el("span", "presence " + (link.state === "connected" ? "online" : "idle"), link.state));
+  if (link.outbox) line.append(el("span", "wait", link.outbox + " waiting to go out"));
+  const leave = el("button", null, "Leave");
+  leave.addEventListener("click", () => { if (confirm("Leave the team? Notes stop coming to this board.")) teamCall("leave", undefined, leave).then(loadTeam, () => {}); });
+  line.append(leave);
+  parts.push(line);
+  if (link.error) parts.push(el("div", "wait", link.error));
+  if (link.quarantine) parts.push(el("div", "wait", link.quarantine));
+  if (team.rosterError) parts.push(el("div", "err", "The hub did not answer: " + team.rosterError));
+  if (Array.isArray(team.members)) {
+    const box = el("div", "tablebox"), table = el("table", "teamtable"), headRow = el("tr");
+    for (const h of ["Name", "Time zone", "Presence", "Last seen"]) headRow.append(el("th", null, h));
+    table.append(headRow);
+    for (const m of team.members) {
+      const tr = el("tr"), presence = el("td"); presence.append(el("span", "presence " + m.presence, m.presence));
+      tr.append(el("td", null, m.name + (m.id === link.memberId ? " (you)" : "") + (m.role === "admin" ? ", admin" : "")), el("td", null, m.timeZone || ""), presence,
+        el("td", null, m.presence === "away" && m.lastSeen ? showTime(m.lastSeen, "stamp") + " " + zoneLabel(logTime(m.lastSeen)) : ""));
+      table.append(tr);
+    }
+    box.append(table); parts.push(el("div", "sub", "Members"), box);
+  }
+  if (link.role === "admin") parts.push(...adminParts());
+  body.replaceChildren(...parts);
+}
+function adminParts() {
+  const parts = [el("div", "sub", "Invites")];
+  if (teamForm.invites) {
+    const table = el("table", "teamtable"), headRow = el("tr");
+    for (const h of ["Name", "Role", "Expires", "Used"]) headRow.append(el("th", null, h));
+    table.append(headRow);
+    for (const i of teamForm.invites) {
+      const tr = el("tr");
+      tr.append(el("td", null, i.name), el("td", null, i.role), el("td", null, showTime(i.expiresAt, "day")), el("td", null, i.usedAt ? showTime(i.usedAt, "day") : ""));
+      table.append(tr);
+    }
+    const box = el("div", "tablebox"); box.append(table); parts.push(box);
+  }
+  const name = el("input", "line remindwait"); name.id = "teamInviteName"; name.placeholder = "Their name"; name.value = teamForm.inviteName;
+  name.addEventListener("input", () => { teamForm.inviteName = name.value; });
+  const role = el("select", "line teamunder"); role.id = "teamInviteRole";
+  for (const r of ["member", "admin"]) { const o = el("option", null, r); o.value = r; o.selected = teamForm.inviteRole === r; role.append(o); }
+  role.addEventListener("change", () => { teamForm.inviteRole = role.value; });
+  const make = el("button", "primary", "New link");
+  make.addEventListener("click", async () => {
+    if (!teamForm.inviteName.trim()) return;
+    make.disabled = true;
+    try { teamForm.made = await window.board.team.invite({ name: teamForm.inviteName.trim(), role: teamForm.inviteRole }); teamForm.inviteName = ""; clearSendFailure(); await loadInvites(); }
+    catch (e) { make.disabled = false; fail(e); }
+  });
+  const row = el("div", "row"); row.append(name, role, make); parts.push(row);
+  if (teamForm.made) {
+    parts.push(codeBox({ t: "code", v: teamForm.made.link }), el("div", "hint", "One use, for " + teamForm.made.invite.name + ", until " + showTime(teamForm.made.invite.expiresAt, "day") + ". They join with it on their Team view, or with board.py team join."));
+  }
+  return parts;
+}
+async function loadInvites() {
+  try { teamForm.invites = (await window.board.team.invites()).invites; } catch (e) { teamForm.invites = null; }
+  render();
+}
+document.getElementById("teamToggle").addEventListener("click", () => {
+  teamOn = !teamOn; render();
+  if (teamOn) { loadTeam(); if (team && team.link && team.link.role === "admin") loadInvites(); }
+});
+setInterval(() => { if (teamOn || !team) loadTeam(); }, 15000);
+setInterval(() => { if (!teamOn) loadTeam(); }, 60000);
 
 function start() {
   const timer = setTimeout(() => { if (state.loaded < COLLECTIONS.length) { state.error = "The board's store did not answer. Reload the page, or run /board in the session."; render(); } }, 10000);
@@ -3534,5 +4169,6 @@ installApp.addEventListener("click", async () => {
   // Whether a waiter of the session is connected, so a reply wakes Claude at once.
   if (window.board) window.board.onListening(listeningChanged);
   if (window.board && window.board.onTurn) window.board.onTurn(turnsChanged);
+  loadTeam();
 })();
 </script>

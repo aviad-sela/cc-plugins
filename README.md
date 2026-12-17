@@ -2,6 +2,20 @@
 
 Claude Code plugins and extras by Roy Abitbol.
 
+## River Board
+
+<img src="plugins/river-board/skills/board/icon.svg" width="72" height="72" align="left" alt="River Board icon">
+
+**Every stream of work, one place to steer.** A live board beside a Claude Code session that runs several streams
+of work: one card per stream, the items that need you, and replies that wake the session.
+[Read more and see it work](plugins/river-board/README.md).
+
+<br clear="left">
+
+```
+claude plugin install river-board --marketplace roy651/cc-plugins
+```
+
 ## Install the marketplace
 
 ```

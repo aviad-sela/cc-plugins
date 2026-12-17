@@ -20,18 +20,29 @@ Usage: python3 board.py [--project <folder>] <command> ...
   new-card <id> <title> [--owner <name>] [--parent <id>]
                                 makes a card with the next card number; with --parent, a result card numbered under
                                 that card (W<n>.<k>), owned by the parent's session unless --owner says otherwise
+  move-under <id> <parent id>   moves a card under another card: it takes the parent's number and the next sub
+                                (W57 becomes W20.7), keeps its old label as formerNo, and its children move with it
   next-due <id>                 for a recurring card: {"stream", "due" (the next run strictly after now, ISO UTC),
                                 "missed" (runs that fell between the card's due and now), "duringRun" (runs that fell
                                 due since the run marked running started), "running" (null, "alive" or "dead": a run
                                 marked running past its timeout)}
   check [--session <name>]      the checks of the skill's "Before a report" that need no judgement
+  digest [--since <ISO>] [--format md|json]
+                                the board's digest (see board_digest.py); --since defaults to the last digest, else 24 h ago
   snapshot                      writes open.md, archived.md and snapshot.json into .claude/board/
   mirror [--off]                writes the read-only copy for claude.ai to .claude/board/mirror/index.html and prints
                                 {"path", "hash", "changed", "cards", "asks"}; --off writes the switched-off page.
                                 It never publishes and never writes meta/mirror
   restore <snapshot.json>       loads a snapshot into a board that has no cards and no items
-  meters-setup [--undo] [--yes] run once by the person: makes the status line feed the board's meters (see
-                                "Session meters" in the skill); --undo puts the previous status line back
+  meters-setup [--undo] [--yes] [--hook]
+                                makes the status line feed the board's meters (see "Session meters" in the skill);
+                                --undo puts the previous status line back; --hook is the plugin's SessionStart hook
+  team join <link> [--tz <zone>]
+                                joins the team of a hub (see river_hub.py) with a one-time invite link
+  team leave                    leaves the team
+  team send --to <id,id | all> --text <text> [--fyi] [--card <id>] [--no-track]
+                                a note to teammates; a tracking card follows the answers unless --fyi or --no-track,
+                                under --card when given
   boards                        the other boards of this user on this machine, one JSON line each
   join <folder> --session <name>
                                 makes this folder work on the board of <folder>, as the session <name>
@@ -47,20 +58,26 @@ files.
 """
 
 import argparse
+import contextlib
 import http.client
+import io
 import json
 import os
 import shutil
 import socket
 import sys
+import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
+import agent
 import board_platform
+import board_updates
 import mirror
 import snapshot
+from board_cards import Refused, last_sub_write, move_under_writes, next_sub
 from board_server import ATTACHMENT_NAME, parkable, plugin_version, registry_dir
 
 try:
@@ -249,11 +266,11 @@ def news_lines(server, writes):
 
 
 def stamp_session(writes):
-    """Stamps each of Claude's transcript lines these writes add with `sid`, the Claude Code session id that Claude
-    Code puts in CLAUDE_CODE_SESSION_ID for the session's shell commands, and `sidAt`, the time of this write. The
-    plugin's Stop hook keeps a turn's full text only for a session that wrote a line during the turn, found by these
-    two fields. Without the variable the writes stay as they are."""
-    sid = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    """Stamps each of Claude's transcript lines these writes add with `sid`, the agent's session id (see
+    agent.current().session_id), and `sidAt`, the time of this write. The plugin's Stop hook keeps a turn's full text
+    only for a session that wrote a line during the turn, found by these two fields. Without a session id the writes
+    stay as they are."""
+    sid = agent.current().session_id()
     written = utc_now().isoformat(timespec="milliseconds").replace("+00:00", "Z")
     for entry in writes if sid else []:
         data = entry.get("data")
@@ -356,7 +373,10 @@ def join(project, folder_text, session):
 # Cards, items and ownership, as the skill defines them.
 
 def owns(card, session, home):
-    """A card with no owner belongs to the home session."""
+    """A card with no owner belongs to the home session. An incoming team note belongs to no session: it waits for the
+    person, so it never wakes a waiter and `check` and `status` leave it out."""
+    if card.get("state") == "incoming":
+        return False
     return (card.get("owner") or home) == session
 
 
@@ -377,8 +397,14 @@ def waits_for_due(card):
     return parse_time(card.get("due")) is not None and card.get("dueHandled") != card.get("due")
 
 
+def is_server_card(card):
+    """A recurring card the board's server runs itself (repeat.by "server"), never a session."""
+    return is_recurring(card) and card["repeat"].get("by") == "server"
+
+
 def is_overdue(card, now):
-    return waits_for_due(card) and parse_time(card["due"]) <= now
+    """A due the session has to handle. A card the server runs is never one."""
+    return waits_for_due(card) and parse_time(card["due"]) <= now and not is_server_card(card)
 
 
 def has_number(card):
@@ -593,7 +619,10 @@ def waiting_replies(board, session, home):
 
 def wake_time(card):
     """When the waiter wakes for a card: its due time while it waits for one, else when its run counts as dead. A
-    session that died during a run leaves the card running for good; this wake lets the next session clear it."""
+    session that died during a run leaves the card running for good; this wake lets the next session clear it.
+    Never for a card the board's server runs itself (repeat.by "server")."""
+    if is_server_card(card):
+        return None
     if waits_for_due(card):
         return parse_time(card["due"])
     return run_dead_at(card)
@@ -673,9 +702,9 @@ def wait_once(server, session, home, processes):
     parked card falls due, or None when the session is gone. Each read is bounded by the next due time, so a card
     falls due with no event from the server."""
     connection = http.client.HTTPConnection("127.0.0.1", server["port"], timeout=STREAM_TIMEOUT)
-    # The session's Claude Code id, when its shell has one, tells the server which status line file holds this
+    # The session's agent id, when its shell has one, tells the server which status line file holds this
     # session's context window.
-    claude_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    claude_id = agent.current().session_id()
     claude_part = "&claude_session=" + quote(claude_id, safe="") if claude_id else ""
     connection.request("GET", "/events?role=waiter&session=" + quote(session, safe="") + claude_part + "&token=" + quote(server["token"], safe=""))
     sock = connection.sock  # the response reads through this socket, so its timeout bounds each read
@@ -800,8 +829,10 @@ def print_wake(meta, replies, due, compact, copy, versions, attachments):
 
 def is_stale(card, now):
     """A card still in play whose last update is more than a day old, or has no readable time. A recurring card is
-    never stale: between runs it is parked or paused, and waits on no one."""
-    if card.get("archived") or card.get("state") in ("done", "parked") or is_recurring(card):
+    never stale: between runs it is parked or paused, and waits on no one. Nor is a tracking card of a team note,
+    which waits on teammates."""
+    team_role = card.get("team").get("role") if isinstance(card.get("team"), dict) else None
+    if card.get("archived") or card.get("state") in ("done", "parked") or is_recurring(card) or team_role == "sender":
         return False
     updated = parse_time(card.get("updatedAt"))
     return updated is None or now - updated > STALE_AFTER
@@ -929,6 +960,9 @@ def card_findings(card, board, now):
             findings.append(card_name(card) + " is parked without waitingOn, due (ISO UTC) and atDue (check or ask).")
         elif is_overdue(card, now):
             findings.append(card_name(card) + " is overdue since " + card["due"] + ", waiting on " + card["waitingOn"] + " (atDue " + card["atDue"] + "). Handle it first.")
+        elif is_server_card(card) and now - parse_time(card["due"]) > timedelta(days=1):
+            last = card["repeat"].get("lastRunAt")
+            findings.append("For information, nothing to do: " + card_name(card) + (" has not run since " + str(last)[:10] if last else " has not run yet") + "; the board's server runs it at its next start.")
         elif card.get("dueHandled") == card["due"] and parse_time(card["due"]) <= now:
             findings.append(card_name(card) + " was woken for its due time " + card["due"] + " but is still parked with it. Give it a new state or a new due.")
         if any(i.get("status") == "open" and i.get("askedBy") != "you" for i in mine):
@@ -1057,9 +1091,9 @@ def print_write_findings(server, writes, results):
 
 
 def new_child_card(server, card_id, title, owner, parent_id):
-    """Writes a result card numbered under its parent: the parent's `no`, and as `sub` one more than the highest of
-    its children's and of the parent's repeat.lastSub, so a number is never reused. The parent's lastSub is written in
-    the same batch, pinned on the parent's version."""
+    """Writes a result card numbered under its parent: the parent's `no`, and as `sub` one more than the highest sub
+    under that number and than the highest the parent ever gave (board_cards.next_sub), so a number is never reused.
+    The parent keeps the new highest in the same batch, pinned on its version (board_cards.last_sub_write)."""
     for _ in range(5):
         parent = get_doc(server, "streams", parent_id)
         if parent is None or not has_number(parent["data"]):
@@ -1067,9 +1101,7 @@ def new_child_card(server, card_id, title, owner, parent_id):
         streams = list_docs(server, "streams")
         if any(doc["id"] == card_id for doc in streams):
             sys.exit("A card with the id " + card_id + " exists already.")
-        repeat = parent["data"].get("repeat") if isinstance(parent["data"].get("repeat"), dict) else {}
-        subs = [whole_number(doc["data"].get("sub")) for doc in streams if doc["data"].get("parent") == parent_id]
-        sub = max(subs + [whole_number(repeat.get("lastSub"))]) + 1
+        sub = next_sub({doc["id"]: doc for doc in streams}, parent["data"]["no"], parent)
         now = utc_now()
         card = {"no": parent["data"]["no"], "sub": sub, "parent": parent_id, "title": title, "state": "idle",
                 "order": max((doc["data"].get("order") or 0 for doc in streams), default=0) + 1,
@@ -1077,8 +1109,7 @@ def new_child_card(server, card_id, title, owner, parent_id):
         owner = owner or parent["data"].get("owner")
         if owner:
             card["owner"] = owner
-        writes = [{"op": "update", "collection": "streams", "doc_id": parent_id, "data": {"repeat": {"lastSub": sub}} if repeat else {}, "if_version": parent["version"]},
-                  {"op": "set", "collection": "streams", "doc_id": card_id, "data": card}]
+        writes = [last_sub_write(parent, sub), {"op": "set", "collection": "streams", "doc_id": card_id, "data": card}]
         status, answer = request(server, "POST", "/api/write", {"writes": writes})
         if status == 409:
             continue  # another writer changed the parent first: read again
@@ -1114,6 +1145,38 @@ def new_card(server, card_id, title, owner, parent_id=None):
         print(json.dumps({"id": card_id, "no": no}))
         return
     sys.exit("The card counter kept moving. Try again.")
+
+
+def move_under(server, card_id, parent_id):
+    """Moves a card under another card (board_server.move_under_writes): one batch pinned on the versions it read. A
+    409 means another writer changed one of those cards first: read again, up to five times."""
+    for _ in range(5):
+        cards = {doc["id"]: doc for doc in list_docs(server, "streams")}
+        try:
+            writes, moved = move_under_writes(cards, card_id, parent_id)
+        except Refused as refusal:
+            sys.exit(str(refusal))
+        status, answer = request(server, "POST", "/api/write", {"writes": writes})
+        if status == 409:
+            continue
+        checked(status, answer)
+        print(json.dumps({"moved": moved}))
+        return
+    sys.exit("The cards kept changing. Try again.")
+
+
+def team_command(server, args):
+    """team join, leave and send, through the board's server, which holds the member token (see board_team.py)."""
+    if args.team_command == "join":
+        body = {"link": args.link, "timeZone": args.tz}
+    elif args.team_command == "leave":
+        body = {}
+    else:
+        to = "all" if args.to == "all" else [member.strip() for member in args.to.split(",") if member.strip()]
+        body = {"to": to, "text": args.text, "fyi": args.fyi, "card": args.card}
+        if args.no_track:
+            body["track"] = False
+    print(json.dumps(checked(*request(server, "POST", "/api/team/" + args.team_command, body)), ensure_ascii=False))
 
 
 def write_snapshot(server, project):
@@ -1166,83 +1229,15 @@ def restore(server, snapshot_path):
         print(name + ": " + str(len(list_docs(server, name))) + " documents, snapshot " + str(expected))
 
 
-# The meters' feed. Claude Code passes the context window and the quotas only to the status line command, so
+# The meters' feed. The agent passes the context window and the quotas only to the status line command, so
 # meters-setup points the person's status line at a small script that feeds the board and then shows the status line
-# they had, unchanged. Everything it writes is under ~/.claude, and it asks before it changes anything.
+# they had, unchanged. The settings file, the folder, the command and the script come from the agent adapter (Claude
+# Code's only so far). It asks before it changes anything.
 
-OUR_COMMAND = "python3 ~/.claude/river-board/statusline.py"
 OUR_SCRIPT = "river-board/statusline.py"  # a status line command that names it is ours, however its path is spelled
 OLD_LINE_NOTE = ("If a status line script of yours still has the line from an older river-board that writes the meters with jq "
                  "(it contains .claude/board/meters), you can delete it. The board reads that file too until you do.")
 
-STATUS_LINE_SCRIPT = '''"""The status line command that river-board's `board.py meters-setup` installed.
-
-It feeds the board's meters (board_meters.py, beside this file), then runs the status line command that was set
-before, kept in wrapped.json, through /bin/sh with the same input, and prints its output unchanged. With none, it
-prints one plain line. `board.py meters-setup --undo` puts the previous status line back.
-"""
-
-import json
-import os
-import subprocess
-import sys
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-# Set while the wrapped command runs. A wrapped command that calls this script again finds it and ends at once, so
-# the script never calls itself without end.
-MARKER = "RIVER_BOARD_STATUSLINE"
-
-
-def field(data, *keys):
-    for key in keys:
-        data = data.get(key) if isinstance(data, dict) else None
-    return data
-
-
-def plain_line(status):
-    """The model name, then ctx, 5h and 7d in percent. A part without a number is left out."""
-    model = field(status, "model", "display_name")
-    parts = [model] if isinstance(model, str) and model else []
-    for label, keys in (("ctx", ("context_window",)), ("5h", ("rate_limits", "five_hour")), ("7d", ("rate_limits", "seven_day"))):
-        value = field(status, *keys, "used_percentage")
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            parts.append(label + " " + str(round(value)) + "%")
-    return " | ".join(parts)
-
-
-def main():
-    if os.environ.get(MARKER):
-        return
-    raw = sys.stdin.buffer.read()
-    try:
-        status = json.loads(raw)
-    except ValueError:
-        status = None
-    try:
-        import board_meters
-        board_meters.feed(status)
-    except Exception:
-        pass
-    try:
-        wrapped = json.loads((HERE / "wrapped.json").read_text(encoding="utf-8")).get("command")
-    except (OSError, ValueError, AttributeError):
-        wrapped = None
-    if isinstance(wrapped, str) and wrapped:
-        try:
-            result = subprocess.run(wrapped, shell=True, input=raw, stdout=subprocess.PIPE, env=dict(os.environ, **{MARKER: "1"}))
-        except Exception:
-            sys.exit(1)  # nothing to show, and no traceback under the status line
-        sys.stdout.buffer.write(result.stdout)
-        sys.stdout.flush()
-        sys.exit(result.returncode)
-    print(plain_line(status))
-
-
-if __name__ == "__main__":
-    main()
-'''
 
 
 def is_ours(line):
@@ -1295,33 +1290,57 @@ def stop_if_changed(path, raw):
         sys.exit(str(path) + " changed while you were answering. Nothing was changed. Run meters-setup again.")
 
 
-def write_settings(path, settings):
-    """Every key kept in its order, 2 space indent, a final newline. Written to a temporary file beside the real file
-    (a link is followed) with the real file's mode, then renamed onto it: a link stays a link, and no reader sees half
-    a file."""
-    real = path.resolve()
-    real.parent.mkdir(parents=True, exist_ok=True)
-    temporary = real.with_name(real.name + ".river-board.tmp")
+def replace_file(path, data):
+    """Writes the bytes to a temporary file of its own beside the file, with the file's mode when it exists, then
+    renames it onto the file: no reader sees half a file, and two writers at once never share a temporary file."""
+    descriptor, temporary = tempfile.mkstemp(prefix=path.name + ".", suffix=".river-board.tmp", dir=path.parent)
     try:
-        temporary.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        if real.exists():
-            shutil.copymode(real, temporary)
-        os.replace(temporary, real)
+        with os.fdopen(descriptor, "wb") as file:
+            file.write(data)
+        if path.exists():
+            shutil.copymode(path, temporary)
+        os.replace(temporary, path)
     except BaseException:
-        temporary.unlink(missing_ok=True)
+        Path(temporary).unlink(missing_ok=True)
         raise
 
 
+def write_settings(path, settings):
+    """Every key kept in its order, 2 space indent, a final newline. The link is followed, so a link stays a link."""
+    real = path.resolve()
+    real.parent.mkdir(parents=True, exist_ok=True)
+    replace_file(real, (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+
+
 def install_scripts(folder):
+    """Each copy is replaced whole, so a status line draw never runs half a file."""
     folder.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(HERE / "board_meters.py", folder / "board_meters.py")
-    (folder / "statusline.py").write_text(STATUS_LINE_SCRIPT, encoding="utf-8")
+    replace_file(folder / "board_meters.py", (HERE / "board_meters.py").read_bytes())
+    replace_file(folder / "statusline.py", agent.current().STATUS_LINE_SCRIPT.encode("utf-8"))
 
 
-def print_project_note(project, user_settings):
-    """A project's own statusLine wins over the user's, so the board is not fed in that project."""
-    for name in ("settings.json", "settings.local.json"):
-        path = project / ".claude" / name
+@contextlib.contextmanager
+def settings_lock(folder):
+    """Held while settings.json is read again and changed, so setups that run at once (sessions that start together)
+    take turns. Waits up to LOCK_SECONDS for the one before."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / "settings.lock", "a") as lock:
+        deadline = time.monotonic() + LOCK_SECONDS
+        while not board_platform.lock_exclusive(lock):
+            if time.monotonic() > deadline:
+                sys.exit("Another river-board setup kept " + str(folder / "settings.lock") + " for " + str(LOCK_SECONDS) + " seconds. Nothing was changed. Run meters-setup again.")
+            time.sleep(0.05)
+        try:
+            yield
+        finally:
+            board_platform.unlock(lock)
+
+
+def project_notes(project, user_settings):
+    """A project's own statusLine wins over the user's, so the board is not fed in that project: one note for each of
+    the project's settings files that sets one."""
+    notes = []
+    for path in agent.current().project_settings_paths(project):
         if path.resolve() == user_settings.resolve():
             continue
         try:
@@ -1329,21 +1348,59 @@ def print_project_note(project, user_settings):
         except (OSError, ValueError, AttributeError):
             continue
         if line is not None and not is_ours(line):
-            print("Note: " + str(path) + " sets its own statusLine. It wins over your user settings in this project, so the board's meters are not fed here.")
+            notes.append("Note: " + str(path) + " sets its own statusLine. It wins over your user settings in this project, so the board's meters are not fed here.")
+    return notes
+
+
+def print_project_note(project, user_settings):
+    for note in project_notes(project, user_settings):
+        print(note)
+
+
+def refresh_setup(project, folder, settings_path):
+    """The meters are set up already: refresh the copied scripts, and drop a wrapped.json that names our own script."""
+    install_scripts(folder)
+    (folder / HOOK_FAILED).unlink(missing_ok=True)
+    print("The board's meters are set up already in " + str(settings_path) + ". Refreshed " + str(folder / "board_meters.py") + " and " + str(folder / "statusline.py") + ".")
+    wrapped_path = folder / "wrapped.json"
+    if is_ours(read_wrapped(wrapped_path)):
+        wrapped_path.unlink()
+        print("Dropped " + str(wrapped_path) + ": it named river-board's own status line, which would call itself.")
+    print_project_note(project, settings_path)
+
+
+def decline(folder):
+    """The person's undo: the hook does not set the meters up while this file exists."""
+    (folder / DECLINED).write_text(utc_now().isoformat() + "\n", encoding="utf-8")
+    (folder / HOOK_FAILED).unlink(missing_ok=True)
+    print(DECLINED_NOTE)
 
 
 def meters_setup(project, undo, yes):
+    """Prints the change, asks, and makes it. Returns {"backup": the backup of settings.json, or None when there was no
+    settings.json} when it pointed the status line at the meters script, else None. The change is made under
+    settings_lock, after settings.json is read again: a setup that finds the meters set up meanwhile only refreshes."""
     if board_platform.windows():
         sys.exit("The board's meters are not available on Windows in this version. Everything else works without them.")
-    claude = Path.home() / ".claude"
-    folder, settings_path = claude / "river-board", claude / "settings.json"
+    adapter = agent.current()
+    folder, settings_path = adapter.river_board_folder(), adapter.settings_path()
     wrapped_path = folder / "wrapped.json"
     raw, settings = read_settings(settings_path)
     current = settings.get("statusLine")
     ours = is_ours(current)
     if undo and not ours:
-        print("The board's meters are not set up in " + str(settings_path) + ". Nothing changed.")
-        return
+        print("\n".join(["The board's meters are not set up in " + str(settings_path) + ". Your status line stays as it is.",
+                         "writes:", "  " + str(folder / DECLINED) + "  (so that the plugin's install option does not set the meters up)"]))
+        blocked = unwritable([folder])
+        if blocked:
+            sys.exit("Cannot write " + str(blocked) + ": it is read-only. Nothing was changed.")
+        if not confirmed(yes):
+            print("Nothing changed.")
+            return None
+        folder.mkdir(parents=True, exist_ok=True)
+        print("Done.")
+        decline(folder)
+        return None
     blocked = unwritable([settings_path.resolve(), settings_path.resolve().parent, folder])
     if blocked:
         sys.exit("Cannot write " + str(blocked) + ": it is read-only. Nothing was changed.")
@@ -1359,35 +1416,34 @@ def meters_setup(project, undo, yes):
         print("\n".join(["This changes statusLine in " + str(settings_path),
                          "  from: " + json.dumps(current, ensure_ascii=False),
                          "  to:   " + (json.dumps(previous, ensure_ascii=False) if previous is not None else "none (the key is removed)"),
-                         "writes:"] + backup_line + ["and removes " + str(wrapped_path) + ". The scripts in " + str(folder) + " and the backups stay."]))
+                         "writes:"] + backup_line + ["  " + str(folder / DECLINED) + "  (so that the plugin's install option does not set the meters up again)",
+                                                     "and removes " + str(wrapped_path) + ". The scripts in " + str(folder) + " and the backups stay."]))
         if dropped:
             print("wrapped.json names river-board's own status line, which would call itself, so it is not put back.")
         if not confirmed(yes):
             print("Nothing changed.")
-            return
-        stop_if_changed(settings_path, raw)
-        if raw is not None:
-            backup.write_bytes(raw)
-        if previous is None:
-            del settings["statusLine"]
-        else:
-            settings["statusLine"] = previous
-        write_settings(settings_path, settings)
-        wrapped_path.unlink(missing_ok=True)
-        print("Done. The previous status line is back.")
-        return
+            return None
+        with settings_lock(folder):
+            stop_if_changed(settings_path, raw)
+            if raw is not None:
+                backup.write_bytes(raw)
+            if previous is None:
+                del settings["statusLine"]
+            else:
+                settings["statusLine"] = previous
+            write_settings(settings_path, settings)
+            wrapped_path.unlink(missing_ok=True)
+            print("Done. The previous status line is back.")
+            decline(folder)
+        return None
 
     if ours:
-        install_scripts(folder)
-        print("The board's meters are set up already in " + str(settings_path) + ". Refreshed " + str(folder / "board_meters.py") + " and " + str(folder / "statusline.py") + ".")
-        if is_ours(read_wrapped(wrapped_path)):
-            wrapped_path.unlink()
-            print("Dropped " + str(wrapped_path) + ": it named river-board's own status line, which would call itself.")
-        print_project_note(project, settings_path)
-        return
+        refresh_setup(project, folder, settings_path)
+        return None
     if current is not None and not isinstance(current, dict):
         sys.exit("statusLine in " + str(settings_path) + " is not an object. Nothing was changed.")
-    new = {"type": "command", "command": OUR_COMMAND} if current is None else dict(current, command=OUR_COMMAND)
+    command = adapter.STATUS_LINE_COMMAND
+    new = {"type": "command", "command": command} if current is None else dict(current, command=command)
     wrapped_line = ["  " + str(wrapped_path) + "  (your status line as it is now, which statusline.py keeps showing)"] if current is not None else []
     print("\n".join(["This changes statusLine in " + str(settings_path),
                      "  from: " + (json.dumps(current, ensure_ascii=False) if current is not None else "none"),
@@ -1395,21 +1451,103 @@ def meters_setup(project, undo, yes):
                      "writes:"] + backup_line + ["  " + str(folder / "board_meters.py"), "  " + str(folder / "statusline.py")] + wrapped_line))
     if not confirmed(yes):
         print("Nothing changed.")
-        return
-    stop_if_changed(settings_path, raw)
-    if raw is not None:
-        backup.write_bytes(raw)
-    install_scripts(folder)
-    if current is not None:
-        wrapped_path.write_text(json.dumps(current, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    else:
-        wrapped_path.unlink(missing_ok=True)  # left from an earlier setup whose status line was removed by hand
-    settings["statusLine"] = new
-    write_settings(settings_path, settings)
+        return None
+    with settings_lock(folder):
+        if is_ours(read_settings(settings_path)[1].get("statusLine")):
+            refresh_setup(project, folder, settings_path)  # another setup, a session that started at the same time, came first
+            return None
+        stop_if_changed(settings_path, raw)
+        if raw is not None:
+            backup.write_bytes(raw)
+        install_scripts(folder)
+        if current is not None:
+            wrapped_path.write_text(json.dumps(current, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        else:
+            wrapped_path.unlink(missing_ok=True)  # left from an earlier setup whose status line was removed by hand
+        settings["statusLine"] = new
+        write_settings(settings_path, settings)
+        (folder / DECLINED).unlink(missing_ok=True)
+        (folder / HOOK_FAILED).unlink(missing_ok=True)
     print("Done. The board's meters show after the status line's next draw, in every project with a board. Undo with: meters-setup --undo")
     if current is not None:
         print(OLD_LINE_NOTE)
     print_project_note(project, settings_path)
+    return {"backup": backup if raw is not None else None}
+
+
+# The plugin's SessionStart hook. With the feed_meters option on, it sets the meters up as `meters-setup --yes` would,
+# unless the person undid them: the undo writes DECLINED, and only a later meters-setup removes it. With the meters
+# set up, it refreshes the two copied scripts when they differ from this plugin's, so an update needs nothing. It never
+# undoes anything. A failure that stays (a read-only settings.json, say) would repeat at every start, resume, clear and
+# compact: HOOK_FAILED keeps its reason, and the hook says a reason only when it differs from the one kept there.
+
+OPTION = "feed_meters"
+DECLINED = "declined"
+DECLINED_NOTE = "The plugin's install option will not set the meters up again. To turn them back on: /river-board:board meters"
+HOOK_FAILED = "hook_failed"
+LOCK_SECONDS = 5
+
+
+def option_on():
+    """The option's string form is not documented: true, 1 and yes count, in any case."""
+    return agent.current().plugin_option(OPTION).strip().lower() in ("true", "1", "yes")
+
+
+def copies_differ(folder):
+    """True when a copied script is missing or is not this plugin's."""
+    try:
+        return ((folder / "board_meters.py").read_bytes() != (HERE / "board_meters.py").read_bytes()
+                or (folder / "statusline.py").read_text(encoding="utf-8") != agent.current().STATUS_LINE_SCRIPT)
+    except OSError:
+        return True
+
+
+def failure_is_new(folder, reason):
+    """Keeps the reason in HOOK_FAILED. False when it holds this reason already: the person has been told."""
+    path = folder / HOOK_FAILED
+    try:
+        if path.read_text(encoding="utf-8") == reason:
+            return False
+    except OSError:
+        pass
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_text(reason, encoding="utf-8")
+    except OSError:
+        pass  # a folder that cannot be written: the reason is said again at the next start
+    return True
+
+
+def meters_hook(project):
+    """Prints nothing when there is nothing to do or nothing to say, else one line of hook JSON whose systemMessage
+    tells the person what it did, or why it could not. Any failure ends here: the session is never blocked."""
+    if board_platform.windows():
+        return
+    folder, settings_path = agent.current().river_board_folder(), agent.current().settings_path()
+    try:
+        try:
+            current = json.loads(settings_path.read_text(encoding="utf-8")).get("statusLine")
+        except (OSError, ValueError, AttributeError):
+            current = None  # a settings.json that does not read: the setup below says why, when the option is on
+        if is_ours(current):
+            if copies_differ(folder):
+                install_scripts(folder)
+            return
+        if not option_on() or (folder / DECLINED).exists():
+            return
+        with contextlib.redirect_stdout(io.StringIO()):
+            done = meters_setup(project, False, True)
+        if done is None:
+            return  # another session set the meters up first
+        backup_text = " (backup: " + str(done["backup"]) + ")" if done["backup"] else ""
+        message = "\n".join(["river-board pointed your status line at its meters script" + backup_text + ". Undo: /river-board:board meters off."]
+                            + project_notes(project, settings_path))
+    except BaseException as error:  # meters_setup stops with SystemExit and a reason
+        reason = str(error.code if isinstance(error, SystemExit) else (str(error) or type(error).__name__))
+        if not failure_is_new(folder, reason):
+            return
+        message = "river-board could not set up the board's meters: " + reason
+    print(json.dumps({"systemMessage": message}))
 
 
 # The command line.
@@ -1467,15 +1605,33 @@ def parse_arguments():
     card.add_argument("title")
     card.add_argument("--owner")
     card.add_argument("--parent")
+    under = commands.add_parser("move-under")
+    under.add_argument("doc_id")
+    under.add_argument("parent")
     commands.add_parser("next-due").add_argument("doc_id")
     commands.add_parser("check").add_argument("--session")
+    digest = commands.add_parser("digest")
+    digest.add_argument("--since")
+    digest.add_argument("--format", choices=["md", "json"], default="md")
     commands.add_parser("snapshot")
     commands.add_parser("mirror").add_argument("--off", action="store_true")
     commands.add_parser("restore").add_argument("file")
     setup = commands.add_parser("meters-setup")
     setup.add_argument("--undo", action="store_true")
     setup.add_argument("--yes", action="store_true")
+    setup.add_argument("--hook", action="store_true")
     commands.add_parser("boards")
+    team = commands.add_parser("team").add_subparsers(dest="team_command", required=True)
+    team_join = team.add_parser("join")
+    team_join.add_argument("link")
+    team_join.add_argument("--tz")
+    team.add_parser("leave")
+    team_send = team.add_parser("send")
+    team_send.add_argument("--to", required=True)
+    team_send.add_argument("--text", required=True)
+    team_send.add_argument("--fyi", action="store_true")
+    team_send.add_argument("--card")
+    team_send.add_argument("--no-track", action="store_true")
     joining = commands.add_parser("join")
     joining.add_argument("folder")
     joining.add_argument("--session", required=True)
@@ -1516,6 +1672,11 @@ def main():
     args = parse_arguments()
     # boards, join and meters-setup need no board: they work on the folder itself.
     project = Path(args.project or ".").resolve()
+    if args.command == "meters-setup" and args.hook:
+        # The SessionStart hook also records the check_updates option for the board's server (see board_updates).
+        board_updates.record_choice()
+        meters_hook(Path(agent.current().project_dir() or project).resolve())
+        return
     if args.command == "meters-setup":
         meters_setup(project, args.undo, args.yes)
         return
@@ -1571,6 +1732,10 @@ def main():
         status(read_board(server), args.session or default_session, home)
     elif args.command == "new-card":
         new_card(server, args.doc_id, args.title, args.owner, args.parent)
+    elif args.command == "team":
+        team_command(server, args)
+    elif args.command == "move-under":
+        move_under(server, args.doc_id, args.parent)
     elif args.command == "next-due":
         doc = get_doc(server, "streams", args.doc_id)
         if doc is None:
@@ -1581,6 +1746,14 @@ def main():
             sys.exit(str(error))
     elif args.command == "check":
         check(read_board(server), args.session or default_session, home)
+    elif args.command == "digest":
+        import board_digest  # here, not at the top: board_digest imports this file
+        board_docs, now = read_board(server), utc_now()
+        since = parse_time(args.since) if args.since else board_digest.default_since(board_docs, now)
+        if since is None:
+            sys.exit("--since is an ISO time, such as 2026-12-17T07:00:00Z.")
+        digest = board_digest.build(board_docs, now, since, checked(*request(server, "GET", "/api/meters")))
+        print(json.dumps(digest, ensure_ascii=False) if args.format == "json" else board_digest.render_md(digest))
     elif args.command == "snapshot":
         write_snapshot(server, project)
     elif args.command == "restore":

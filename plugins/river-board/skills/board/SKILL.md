@@ -37,6 +37,7 @@ writes them by hand. It needs `python3` and a browser on this machine. The page 
 | `new-card <id> <title> [--owner <name>] [--parent <id>]` | Makes a card with the next card number. With `--parent`, a result card numbered under that card (`W<n>.<k>`, see "Card numbers"), owned by the parent's session unless `--owner` says otherwise. Prints `{id, no}`, with `sub` for a result card. |
 | `next-due <id>` | For a recurring card (see "Recurring cards"): `{stream, due, missed, duringRun, running}`: the next run strictly after now (ISO UTC), the runs that fell between the card's `due` and now, the runs that fell due since the run marked running started (by the schedule as it is now), and `null`, `"alive"` or `"dead"` for a run marked running. Refuses a card without `repeat`, and a zone this machine does not know. |
 | `check [--session <name>]` | The checks of "Before a report" that need no judgement. |
+| `digest [--since <ISO>] [--format md\|json]` | The board's digest, no model involved: cards not read since their last update, open asks oldest first, what is due or runs today, stalled cards, the meters. `--since` defaults to the last morning digest, else 24 hours ago. |
 | `snapshot` | Writes `open.md`, `archived.md` and `snapshot.json` (see "Snapshot"). |
 | `restore <snapshot.json>` | Loads a snapshot into a board that has no cards and no items. |
 | `mirror [--off]` | Writes the read-only copy for claude.ai to `.claude/board/mirror/index.html` and prints one JSON line: `path`, `hash`, `changed`, `cards`, `asks` (see "Read-only copy on claude.ai"). `--off` writes the switched-off page. Reads the data files, starts no server, publishes nothing. |
@@ -179,9 +180,14 @@ folder as a background command (the Bash tool with `run_in_background`). `<name>
 
 Every card has a number, shown on the page as `W<n>` (W for workstream): W1, W2, and so on. It is the integer field
 `no` on the stream. A number is given once, never changes, is never reused, and stays when the card is archived,
-like a ticket number. Items have no number. A result card, opened by a run of a recurring card (see "Recurring
-cards"), carries its recurring card's number and one of its own under it: `W57.1`, `W57.2`. It holds the parent's
-`no`, the integer `sub`, and `parent`, the recurring card's id.
+like a ticket number. Items have no number. A card made under another card, a result card or a spin-off, carries its
+parent's number and one of its own under it: `W57.1`, `W57.2`. It holds the parent's `no`, the integer `sub`, and
+`parent`, the parent card's id. A result card is opened by a run of a recurring card (see "Recurring cards").
+
+- A spin-off is a thread taken out of a card into a card of its own. Make it with `board.py new-card <id> <title>
+  --parent <card>`, so it is numbered under that card (`W20.1`) and its title line links back to it. Its first
+  transcript line says what it was taken out of. The parent need not be recurring: `new-card` writes no `repeat`
+  on a parent that has none.
 
 - `board.py new-card <id> <title>` makes a card with the next number and does what this bullet says. The counter is
   `meta/board.lastNo` (absent means 0). To make a card by hand, read `meta/board`, then in one batch update
@@ -191,9 +197,9 @@ cards"), carries its recurring card's number and one of its own under it: `W57.1
   same batch also changes other fields of `meta/board`, such as the title, put them all in this one entry.
 - The page numbers the cards the person makes there the same way.
 - `board.py new-card <id> <title> --parent <id>` makes a result card: `sub` is one more than the highest `sub` of
-  the parent's children, archived ones included, and of the parent's `repeat.lastSub`; it writes that `sub` as the
-  parent's `repeat.lastSub` in the same batch, pinned on the parent's version, so a number is never given twice,
-  also after a child is deleted. The server refuses a `sub` that is not a whole number from 1, a `parent` that names
+  the cards with the parent's number, archived ones included, and of the highest the parent ever gave; it writes
+  that `sub` back to the parent in the same batch, pinned on the parent's version, so a number is never given twice,
+  also after a child is deleted. A recurring parent keeps it in `repeat.lastSub`, any other parent in `lastSub`. The server refuses a `sub` that is not a whole number from 1, a `parent` that names
   no card with a number, a `no` other than the parent's, and either field without the other.
 - A board with cards that have no `no` (made before cards had numbers): number every one of them, archived ones
   included, after the highest number in use. Cards with `createdAt` go first, oldest first, then the rest in the
@@ -206,6 +212,11 @@ cards"), carries its recurring card's number and one of its own under it: `W57.1
   suite`, or `W<n>.<k> <title>` for a result card.
 - Merging two cards: the emptied card's `summary` starts with "Merged into W<n>.", and the receiving card's `news`
   names the card it took in, as `W<n> <title>`.
+- Moving a card under another card: `board.py move-under <id> <parent id>`, or "Move under..." on the page. The card
+  takes the parent's `no`, the next `sub` under that number and `parent`, and keeps its old label as `formerNo`
+  (`W57` becomes `W20.7`, and the page shows "was W57"). Its children move with it, each with a next `sub` of its own.
+  One batch, pinned on the versions of the cards it changes and of both parents. This is the one case where a
+  card's number changes. Move a card only when the person asks.
 
 ## Change the title
 
@@ -243,10 +254,27 @@ the 7 day quota. The board's server reads them itself. The session writes nothin
 
 - Claude Code passes these numbers only to the status line command. `board.py meters-setup` points the person's
   status line at a small script that writes them to `.claude/board/meters/<session id>.json` in every project with
-  a board, then shows the status line the person had, unchanged. It asks before it changes `~/.claude/settings.json`,
-  keeps a backup, and `meters-setup --undo` puts the previous status line back.
-- `meters-setup` is the person's command. Never run it for them, and never edit their status line or settings. When
-  the page says "Meters off", tell them the line it shows (`Run once: python3 <board.py> meters-setup`) if they ask.
+  a board, then shows the status line the person had, unchanged. In a terminal it asks before it changes
+  `~/.claude/settings.json`; it keeps a backup, and `meters-setup --undo` puts the previous status line back.
+- The person turns the meters on in one of two ways. At install: the plugin's option "Show session meters on the
+  board" (a row in `/config` changes it later). With it on, the plugin's SessionStart hook runs the setup itself and
+  says so in the session. Or in the session: `/river-board:board meters`.
+- `/river-board:board meters` (also `meters on`): the person typing it is their yes. Run `board.py meters-setup --yes`
+  at once, with no preview and no question, and report what it printed in one or two lines: what changed, the
+  backup path and the undo command. `/river-board:board meters off` is the same with `meters-setup --undo --yes`.
+  Run `meters-setup` only when the person typed one of these, never on your own initiative. Never edit their status
+  line or settings any other way.
+- If the permission system refuses the `--yes` command, do not retry it: hand the person the line to type in the
+  prompt themselves, with the `!` prefix and this skill's real path: `! python3 "<this skill's folder>/board.py"
+  meters-setup --yes` (`meters-setup --undo --yes` for `meters off`).
+- The person's undo wins over the option: it writes `~/.claude/river-board/declined`, also when the meters were not
+  set up, and the hook never sets the meters up while it exists. A later `meters-setup` removes it. The hook never
+  undoes anything: turning the option off leaves the setup in place.
+- When the hook cannot set the meters up, it says why once: `~/.claude/river-board/hook_failed` keeps the reason, and
+  the hook stays quiet while the reason is the same. A completed `meters` or `meters off` removes the file.
+- After a plugin update nothing needs to be run: at the next session start the hook refreshes the copied scripts in
+  `~/.claude/river-board/` when they differ from the installed plugin's.
+- When the page says "Meters off" and the person asks, offer `/river-board:board meters`.
 - The server gives the page the quotas from the newest file, and the context window from the home session's file
   (the waiter sends the session's id, and the server keeps it across its own restarts in
   `.claude/board/claude_ids.json`), else from the newest, which the page then says in the meter's tooltip. An older
@@ -399,7 +427,7 @@ change.
 | `meta` | `sessionLabels` | `labels`: session name to the label the person gave that session's tab on the page (1 to 20 characters). Written by the page only; a session never writes it. The server refuses any other shape |
 | `streams` | one per work stream, a short stable id | `no` (the card number, see "Card numbers"), `order`, `title`, `state`, `summary`, `news`, `running`, `blocked`, `next`, `blocks`, `updated`, `updatedAt`, `archived`, on a parked card `waitingOn`, `due`, `atDue`, `dueHandled` and `parkedBy` (see "Parked cards"), `unparkedAt` (stamped by the server when the card leaves parking), `titleBy` (`you` after the person renamed the card from the page), and optional `readAt` (marks the card read up to that time) and `owner` (the name of the session that owns the card). A recurring card has `repeat`; a result card has `sub`, `parent` and `run` (see "Recurring cards") |
 | `items` | one per thing that needs the person | `order`, `stream`, `kind`, `title`, `blocks`, `options`, `recommend`, `status`, `askedBy`, `answer`, `seenAt`, `updated` (short time text beside the title). The page writes `choice`, `reply`, `repliedAt`, and `files` (`{id, name, type, size}` per file attached to the reply; the file is `.claude/board/attachments/<id>`) |
-| `talk` | one per line of a stream's transcript, which the page shows on the card's Chat tab | `stream`, `item`, `who` (`you` or `claude`), `kind`, `text`, `at`, and on the person's lines `files` as on the item |
+| `talk` | one per line of a stream's transcript, which the page shows on the card's Chat tab | `stream`, `item`, `who` (`you`, `claude`, or `team` for a teammate's line, with `by`: `{id, name}`), `kind`, `text`, `at`, and on the person's lines `files` as on the item |
 | `log` | one per event that belongs to no card: the title or the countdowns changed, a snapshot restored, a card number repaired | `at`, `text` |
 | `reads` | one per stream, written by the page only | `at`: when the person last pressed "Mark read" |
 | `pins` | one per pin, written by the page only | `stream`, `text`, `from` (`block`, `talk` or `selection`), `block` (the block's index in the card's or the item's blocks), `blockType` (that block's `t` when the pin was made, so a `code` or `note` pin keeps its code box; a selection inside the block carries it too and still shows as plain text; absent on older pins and on chat lines), `item` (when the block is an item's), `talk` (the transcript line's id), `at`, and `by` (the id of who pinned, when the page could read it) |
@@ -415,12 +443,14 @@ change.
   `log` lines, newest first, one short line each. The session keeps it current by writing `talk` lines as it
   already must, and writes nothing else for it. Never write a `log` line for something that happens on a card.
 - `state`: `running` (work under way), `you` (the person's move), `blocked`, `done`, `parked` (waits for a run, a
-  date or a person, see "Parked cards"), `idle`. A recurring card is `parked` between runs, `running` during one, and
+  date or a person, see "Parked cards"), `idle`, and `incoming` (a team note waiting for the person, written by the
+  board's server only, see "Team notes"). A recurring card is `parked` between runs, `running` during one, and
   `idle` while paused; it is never `you`. The page shows a parked recurring card as "scheduled"; the state stays
   `parked`.
 - `kind` of an item: `decision` (with `options` and `recommend`), `action` (something the person does, often with a
   command in a code block), `question`.
-- `status` of an item: `open`, `answered` (the person sent a reply), `closed`. `askedBy`: `claude` or `you`.
+- `status` of an item: `open`, `answered` (the person sent a reply), `closed`. `askedBy`: `claude` or `you`, or
+  `team` on a team note (see "Team notes").
 - `kind` of a transcript line: `ask`, `answer`, `update`, `resume` (Claude; `resume` when a card leaves parking, see
   "Parked cards"); `reply`, `click`, `note` (written by the page); `chat` (an exchange that happened in the chat,
   recorded by Claude).
@@ -441,7 +471,7 @@ The plugin's `Stop` hook keeps the full text of a turn for the person, with noth
 `sidAt`, the time of the write. When a turn ends, the hook sends the text Claude wrote in that turn (not tool calls or
 thinking) to the board's server, which keeps it only if this session wrote at least one line in the turn, as one
 `turns` document: `sid`, `start`, `end`, `text` (cut at 20 000 characters) and `lines`, the ids of those lines. The
-newest 300 are kept. The page's "Full text" on the Chat tab shows it under that turn's lines. `turns` and
+newest 300 are kept. The page's "Full text" on the Chat tab shows it in place of that turn's lines. `turns` and
 `explains` (the page's Explain answers) are written by the server only: `board.py` cannot write or read them. Never
 write `sid` or `sidAt` yourself.
 
@@ -674,6 +704,13 @@ card if it was not), which wakes the waiter as any due does; an hours schedule t
 The page shows "Running now." only while a run is within its timeout; after it, it says the run did not finish and
 offers Run now.
 
+**Cards the server runs.** A recurring card with `repeat.by: "server"` is run by the board's server, not by a
+session: the "Morning digest" card, made once on every board, whose result cards hold each morning's digest (state
+`done`). The waiter never wakes for its due, `status` and `check` never call it overdue, and Resume and Edit
+schedule on it add a transcript line but no note: the server parks it itself within a minute. Leave it alone: do not
+park, run or number under it. When it is more than a day late (the server was not running), `check` says so once, for
+information. Act on it only when the person asks.
+
 **Replies on a result card.** `Seen` alone: close the ask with a short answer, set the card `done` and archive it.
 Anything else is a reply like any other: act on it on the result card. The recurring card is not touched.
 
@@ -735,6 +772,25 @@ Several sessions may work behind one board, each on its own cards.
   the tab and the cards' session chips show: the session keeps its name for `--session`, `owner` and the waiter.
   Leave `meta/sessionLabels` to the person.
 
+## Team notes
+
+When the board is on a team (`.claude/board/team.json`, made by `board.py team join <link>`), the board's server
+keeps a link to the team's hub and carries notes between the members' boards. The person handles notes on the page.
+
+- A note to the person arrives as a card in state `incoming`, with `team` (`noteId`, `role` "recipient", `from`,
+  `to`, `fyi`) and the note as an item with `askedBy` "team". No session owns it: it never wakes a waiter, and
+  `check` and `status` leave it out. Leave it to the person. Once the person takes it, it is an ordinary card of the
+  home session, and the session may work on it when asked. When that card reaches done, the server tells the sender
+  once, with the card's last talk line of kind `answer` as the answer: write the answer there.
+- A teammate's line is a talk line with `who` "team" and `by` (`id`, `name`). Never write one: only the board's
+  server does.
+- A tracking card follows a note the person sent (`team.role` "sender"): state `blocked` while it waits on
+  teammates, then `done`. The server writes its state, `blocked`, `blocks` and `summary`; leave them as they are.
+- The session sends a note only when the person asks: `board.py team send --to <id>,<id> | all --text <text>
+  [--fyi] [--card <id>] [--no-track]`. The tracking card goes under `--card`. The member ids are on the page's Team
+  view.
+- Never read or copy `team.json`: it holds the member token.
+
 ## Clerk work
 
 Routine board work leaves the main model:
@@ -754,6 +810,13 @@ Routine board work leaves the main model:
 - When a new item needs the person and they may be away, also send one notification if a notification tool is
   available. Never notify for routine progress.
 - Keep secrets, tokens and key values off the board.
+
+## Releases
+
+For anyone who changes this plugin. A pull request adds what a person will notice, in one to four plain lines, under
+`## Unreleased` at the top of `CHANGELOG.md`, and leaves the version in `.claude-plugin/plugin.json` alone. Whoever
+merges it bumps that version and renames `## Unreleased` to `## <version> (<date>)`. A test fails when the version in
+plugin.json has no heading in CHANGELOG.md.
 
 ## Move a claude.ai board here
 
