@@ -12,14 +12,14 @@ Conversations on a river board lose their connection to it: a waiter that a `/re
 
 | Path | Stage | What it holds |
 |---|---|---|
-| `session-aware-board.md` | draft | The design note before this effort was set up: Part 1 today (0.26.5), Part 2 target, Part 3 waves, Part 4 decisions D1–D18. Stage 1 takes its facts into `research/`, Stage 2 its design into `analyze/`; it is then removed. |
+| `session-aware-board.md` | draft | The design note before this effort was set up: Part 1 today (0.26.5), Part 2 target, Part 3 waves, Part 4 decisions D1–D23 (wave 1: D1, D11, D15, D19, D20). Stage 1 takes its facts into `research/`, Stage 2 its design into `analyze/`; it is then removed. |
 | `session-aware-board.html` | draft | The explainer page (artifact `5ab0faee-b38f-4b8b-ac0e-b50989c01f67`), built from the note by `python3 page/build.py` in this folder. |
 | `page/` | draft | `build.py`, `style.css` and the figures (`figures-*.html`) the page is built from. |
 | `research/` | 1 | Not started: the 0.26.5 code paths, Claude Code facts the design leans on, the incidents with their evidence. |
-| `analyze/` | 2 | Not started: use cases, alternatives (D1–D18 as `S-<n>`), spec, seams, examples. |
+| `analyze/` | 2 | Not started: use cases, alternatives (D1–D23 as `S-<n>`), spec, seams, examples. |
 | `plan.md` · `progress.md` · `tasks/` | 3 | Not started. |
 | `progress/` | 4 | Validation logs. |
-| `review/` | all | `design-review-1.md` (28 findings R1–R28, questions Q1–Q5, ruled 2026-12-17). |
+| `review/` | all | `design-review-1.md` (28 findings R1–R28, questions Q1–Q5, ruled 2026-12-17); `consult-waves.md` (which items go in which wave, binding first or not; its runs repeated by the design session). |
 | `requests/` · `lessons.md` | all | Not started. |
 
 ## A fresh session reads, in order
