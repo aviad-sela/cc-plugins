@@ -10,20 +10,20 @@ stream to it. You answer on it, per item.
 
 ## Quick install
 
-| Step | Where | What to type |
-|---|---|---|
-| 1. Add the marketplace | a shell | `claude plugin marketplace add roy651/cc-plugins` |
-| 2. Install the plugin | a shell | `claude plugin install river-board@cc-plugins` |
-| 3. Load it | a session that was already running | `/reload-plugins` (a new session needs nothing) |
+In a shell: `claude plugin install river-board --marketplace roy651/cc-plugins`. In a session:
+`/plugin install river-board --marketplace roy651/cc-plugins`. Either adds the marketplace when it is not added yet.
+A session that was already running then needs `/reload-plugins`. A new session needs nothing.
 
-To update to a new version later, in this order:
+### Updates
 
-| Step | Where | What to type |
-|---|---|---|
-| 1. Get the version | a session | `/plugin`, the Marketplaces tab, `cc-plugins`, "Update marketplace" |
-| | or a shell | `claude plugin marketplace update cc-plugins`, then `claude plugin update river-board@cc-plugins` |
-| 2. Load it | a session that was already running | `/reload-plugins` (closing the `/plugin` panel after an update does this by itself) |
-| 3. Restart the board | the session | `/river-board:board` (the server restarts on the new version, the open page reconnects) |
+Turn on auto-update once: `/plugin`, the Marketplaces tab, `cc-plugins`, auto-update (off by default). Claude Code
+then installs a new version on disk by itself, within 10 minutes after the first message of an interactive session.
+A session that was already running loads it with `/reload-plugins`, a new session loads it at start. Without
+auto-update, in a shell: `claude plugin marketplace update cc-plugins && claude plugin update river-board@cc-plugins`.
+
+After an update, the next board command of an updated session restarts the board's server on the new version, and
+`/river-board:board` does it at once. The open page reconnects by itself. Until then its header says which newer
+version is installed.
 
 ## Quick start
 
@@ -405,6 +405,7 @@ numbers are, and the page greys a meter out after 30 minutes.
 | File | What it is |
 |---|---|
 | `skills/board/SKILL.md` | The protocol Claude follows: the data model, how to write a card, how to read replies |
+| `skills/board/topics.md` | Lessons on putting a problem to the person for a ruling, read by the session only when a card needs one |
 | `skills/board/board.html` | The page: a generic renderer, served as it is |
 | `skills/board/board_server.py` | The local server: serves the page, keeps the documents as files, sends live updates |
 | `skills/board/board.py` | The session's command line: reads, writes, the waiter, status, new cards, checks, snapshot, restore, the list of boards and join |
