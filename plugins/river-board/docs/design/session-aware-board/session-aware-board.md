@@ -394,9 +394,9 @@ replaces (`board_server.py` `registry_dir`); the tests set it (`tests/test_board
     conversation is bound in one instance at a time: binding in another removes the old binding.
   - `RIVER_BOARD_HOME` is needed only for an instance outside the default home, set when the conversation starts.
     `RIVER_BOARD_NAME` set at start makes that instance the conversation's default for its first join.
-  - How the person names the instance when joining:
+  - How the person names the instance when joining (ruled: a, 2026-12-17):
     - **a. An argument of today's command: `/river-board:board instance w9-test`** (`board.py --instance w9-test`).
-      No new files, works at once, nothing to restart. Recommended.
+      No new files, works at once, nothing to restart. Chosen by the person (2026-12-17).
     - b. `board.py instance new w9-test` writes a personal skill `~/.claude/skills/w9-test-board/`, giving
       `/w9-test-board`. Outside the `river-board:` names; whether a skill added mid-conversation is seen without a
       restart is not verified.
