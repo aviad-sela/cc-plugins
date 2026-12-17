@@ -1,0 +1,6 @@
+knowledge_root: cc-plugins/plugins/river-board
+knowledge_files: README.md, skills/board/SKILL.md, skills/board/topics.md
+context_repo: cc-plugins
+runbooks_root: none
+worktree: cc-plugins-worktrees/session-aware-board
+default_branch: upstream/main (roy651/cc-plugins); commits push to origin (aviad-sela/cc-plugins) only
