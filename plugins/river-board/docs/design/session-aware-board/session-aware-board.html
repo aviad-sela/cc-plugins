@@ -111,7 +111,8 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <h1>Session-aware river board</h1>
 <p>Today a card belongs to a session <b>name</b>, and a name belongs to whichever conversation started its waiter last. Nothing on the page shows which conversation that is. The proposal ties each name to one recorded conversation, shows it on every card, and adds move, fork and topic cards.</p>
 <p><b>Your decisions:</b> D1 to D7 below, each with a recommendation. D7 covers your case: conversations that never named themselves all act as <code>indigo-platform</code>. D8, a busy session and new replies, is ruled: C. D9, a conversation with no river-board hook, is ruled: detect it. D10, reconnecting after a restart, is ruled: A.</p>
-<p style="font-size:14px">Design draft, 2026-12-16. Nothing here is built. Facts checked against river-board 0.26.2 and this board's own files.</p>
+<p><b>New, D11 to D15:</b> how a conversation finds its board wherever its shell goes, a machine registry of boards and sessions, one server per board or one for the machine, plugin updates that reach running conversations, and a waiter that says which board it listens to. They come from six lost connections on 16 and 17 Dec, traced under <a href="#lost" style="color:#04140b">How sessions lost the board</a>.</p>
+<p style="font-size:14px">Design draft, 2026-12-16; lifecycle and D11 to D15 added 2026-12-17. Nothing here is built. Facts checked against river-board 0.26.2 and this board's own files.</p>
 </div>
 <figure>
 <svg class="dia" viewBox="0 0 520 300" role="img" aria-label="At 13:40 UTC two names led to one conversation and the conversation opened for them held none; after the move each name leads to its own conversation">
@@ -144,7 +145,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </header>
 
 <nav id="toc" aria-label="Sections"><b>Sections</b>
-<a href="#top">Overview</a><a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D10</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
+<a href="#top">Overview</a><a href="#today">How it works today</a><a href="#sessions">How a session is born</a><a href="#messages">How messages move</a><a href="#memory">Board and Claude's memory</a><a href="#lost">How sessions lost the board</a><a href="#lifecycle">Lifecycle end to end</a><a href="#edges">Edge cases</a><a href="#proposal">Proposal: D1 to D15</a><a href="#mockups">Screens</a><a href="#data">New data</a><a href="#build">Build and test</a>
 </nav>
 
 <section class="band" id="today">
@@ -213,7 +214,7 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <figcaption>The real board, as it runs now. The green box is the one process that writes the data; the dashed box is Claude Code's own folder, which the board only touches through the Stop hook's read of one transcript.</figcaption>
 </figure>
 
-<h3>What is on disk in <code>.claude/board/</code> today</h3>
+<h3>What is on disk today</h3>
 <div class="tbl"><table class="stack">
 <thead><tr><th>Path</th><th>Holds</th><th>Written by</th><th>Now</th></tr></thead>
 <tbody>
@@ -224,6 +225,8 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <tr><td><code>claude_ids.json</code></td><td>name → conversation id, set when a waiter connects; used only for the meters</td><td>server</td><td>3 names</td></tr>
 <tr><td><code>server.json</code></td><td>port, pid and token of the running server</td><td>server</td><td>port 56452</td></tr>
 <tr><td><code>../board.json</code></td><td>the pointer: <code>mode</code>, title, the home session's name</td><td>the skill</td><td>home = <code>indigo-platform</code></td></tr>
+<tr><td><code>~/.claude/river-board/boards/</code></td><td>the machine's list of boards: folder, title, home session, start time. <code>board.py boards</code> reads it</td><td>server, at every start</td><td>3 entries: this board and two stray boards made in worktrees (16 and 17 Dec), both folders gone</td></tr>
+<tr><td><code>~/.claude/plugins/cache/cc-plugins/river-board/&lt;version&gt;/</code></td><td>the plugin's code, one folder per installed version. A conversation runs the folder it loaded, and its hooks from the same folder, until it restarts or runs <code>/reload-plugins</code></td><td><code>claude plugin update</code></td><td>0.24.1 and 0.26.2; this board's server runs from the clone</td></tr>
 </tbody></table></div>
 </div>
 </section>
@@ -371,6 +374,56 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 </div>
 </section>
 
+<section class="band mist" id="lost">
+<div class="wrap">
+<h2>How sessions lost the board, 16 and 17 Dec</h2>
+<p>Six times in two days a session stopped hearing its cards, or never started. Each was found only when you asked the conversation why it did not answer.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>When (UTC)</th><th>What happened</th><th>Cause</th><th>Prevented by</th></tr></thead>
+<tbody>
+<tr><td>16 Dec 13:32</td><td>The start message for <code>river-board-mgmt</code> went into the wrong conversation (d159aa24), which then held two names</td><td>A name belongs to whichever conversation starts its waiter</td><td>D1, D2, D11</td></tr>
+<tr><td>16 Dec</td><td>The <code>testing</code> conversation (a8c6056c) wrote 47 talk lines; 0 turns reached the board</td><td>Its process started under 0.9.0, and Claude Code registers a plugin's hooks only at process start</td><td>D9, D14</td></tr>
+<tr><td>16 Dec</td><td><code>/reload-plugins</code> in <code>river-board-mgmt</code> ended its waiter; replies waited until you asked</td><td>The waiter is a background task of the conversation, and the reload stopped it</td><td>D14 (no reload needed), D10</td></tr>
+<tr><td>16 Dec</td><td>A VS Code restart ended every waiter; <code>river-board-mgmt</code> stayed deaf until asked</td><td>A resumed conversation starts its waiter only at its next turn</td><td>D10</td></tr>
+<tr><td>16 Dec 16:09</td><td>A board server started in <code>indigo-worktrees/os-prep-references/indigo-plugin-base</code> (registry entry; the folder is gone). Which conversation: not verified</td><td>As in the next row, as far as the registry shows</td><td>D11, D14</td></tr>
+<tr><td>17 Dec 09:50</td><td><code>llm-evalutors</code> listened for 51 minutes to an empty board it had just made; its T2 and T7 replies went unread</td><td>Below</td><td>D11, D14, D15</td></tr>
+</tbody></table></div>
+<h3>The 17 Dec case, step by step</h3>
+<p class="note">From that conversation's transcript (b2bb8234) and the running processes.</p>
+<ol class="pass">
+<li>09:50:43: it wrote to its card with <code>cd /Users/sela/workspace/git/ops/indigo-platform; python3 &lt;cache&gt;/0.24.1/…/board.py …</code>. Right board.</li>
+<li>09:50:47: Claude Code put its shell back in its last folder, <code>indigo-worktrees/evaluator-try/indigo-core/packages/evaluation/src/indigo/evaluation</code>.</li>
+<li>09:50:56: it started <code>python3 &lt;cache&gt;/0.24.1/skills/board/board.py wait --session llm-evalutors</code>, with no <code>cd</code>.</li>
+<li>0.24.1 took the current folder as the project, found no board, started a new server (port 49588), and wrote an empty <code>.claude/board/</code> and a registry entry. The waiter followed that empty board.</li>
+<li>The real board (port 56452, 0.26.2) had no waiter for <code>llm-evalutors</code>. The page marked it "not listening", and replies <code>zpxp24gzuc8y914tdcec</code> (T2) and <code>vlx5exq87va4kwemktsw</code> (T7) stayed unseen. The conversation believed it was listening.</li>
+<li>10:41:50: you asked "did you receive W12 latest asks?". The conversation stopped the stray processes, removed the folder, and restarted its waiter from <code>indigo-platform</code>.</li>
+</ol>
+<p>0.26.2 refuses step 4: it looks for the board from the current folder up, and exits with "No board here or in a parent folder". But the conversation ran 0.24.1. The plugin cache held only 0.24.1 until <code>claude plugin update</code> on 17 Dec, and a running conversation keeps the version it loaded. Under 0.26.2 the same start would have failed loudly instead of silently, and still not reached the board, since <code>indigo-worktrees</code> is not under <code>indigo-platform</code>.</p>
+<p><b>What the six share:</b> a conversation finds its board by the folder its shell happens to be in, finds its code by the folder its skill was loaded from, and listens through a background task that its own process can lose. All three drift, and the conversation gets no sign of it.</p>
+</div>
+</section>
+
+<section class="band" id="lifecycle">
+<div class="wrap">
+<h2>Lifecycle, end to end</h2>
+<p>One board per project folder (here <code>indigo-platform/.claude/board</code>). Every conversation you ask to join is a session of it, bound by its conversation id, wherever its shell goes. Each stage: today (0.26.2), what failed, and the decision that changes it.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Stage</th><th>Today</th><th>Failed</th><th>Proposed</th><th>Decision</th></tr></thead>
+<tbody>
+<tr><td>1. Open a board</td><td><code>/board</code> in a folder writes <code>.claude/board.json</code> (<code>mode: local</code>) and starts the server, which lists the board in <code>~/.claude/river-board/boards/</code></td><td>A board was also made as a side effect, by 0.24.1's <code>wait</code> in a worktree</td><td>Only "Open a board" makes one (0.26.2 already refuses elsewhere)</td><td>D15</td></tr>
+<tr><td>2. Server</td><td>One per board, started by any <code>board.py</code>, ends after 30 min with no page and no waiter, replaced by a newer <code>board.py</code></td><td>-</td><td>Kept, one per board</td><td>D13</td></tr>
+<tr><td>3. A conversation joins</td><td><code>/board</code> or "work on the board as X" starts <code>wait --session X</code>; the server records name → conversation id in <code>claude_ids.json</code></td><td>The wrong conversation took a name; an unnamed one claimed the home name</td><td>A <code>sessions</code> record per name on the board, and a binding per conversation on the machine</td><td>D1, D2, D7, D11</td></tr>
+<tr><td>4. Binding: where a command goes</td><td>The shell's folder, or its nearest parent with a pointer; <code>join</code> for other folders</td><td>The shell's folder drifted into a worktree</td><td>The conversation id decides; the folder only for a conversation not yet bound</td><td>D11</td></tr>
+<tr><td>5. Listening</td><td>A background waiter, ended at every wake, started again at the turn's end; exit 2 (session gone), 3 (name held), 4 (tab closed)</td><td>Waiter on the wrong board; waiter killed by a reload or a restart; nothing told the conversation</td><td>The waiter names its board, and leaves an empty board at once</td><td>D15, D8, D10</td></tr>
+<tr><td>6. Hooks</td><td>The Stop hook sends each turn's text. It is registered at process start from <code>${CLAUDE_PLUGIN_ROOT}</code>, and finds the board from <code>CLAUDE_PROJECT_DIR</code> or <code>cwd</code></td><td>No hook in an old process; a conversation started in a worktree sends no turns</td><td>Detect a missing hook; the hook finds the board by binding</td><td>D9, D11</td></tr>
+<tr><td>7. Plugin update</td><td>A new version folder in the cache; running conversations keep the old one until a restart or <code>/reload-plugins</code></td><td>Old code ran for a day after the newer server was up; a reload ended a waiter</td><td>Run the newest installed code through a stable entry point; mark sessions whose hooks are too old</td><td>D14</td></tr>
+<tr><td>8. Restart or resume</td><td>Waiters die with the process; a resumed conversation listens only after its next message</td><td>Deaf until asked</td><td>A resume hook; "not listening since" with the remedy</td><td>D10</td></tr>
+<tr><td>9. Cards move between sessions</td><td>Only by a plain <code>owner</code> write</td><td>-</td><td>Move, fork, topics</td><td>D3, D4, D5</td></tr>
+<tr><td>10. Leave or end</td><td>Closing a tab archives the cards and ends the waiter (exit 4); a closed conversation leaves its name behind</td><td>A gone conversation's name lingers</td><td>Closing a tab or <code>board.py leave</code> removes the binding; how long a gone conversation's binding stays is an open question</td><td>D11</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
 <section class="band mist" id="edges">
 <div class="wrap">
 <h2>Edge cases: what happens today, and under the proposal</h2>
@@ -391,6 +444,9 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <tr><td>VS Code or the terminal restarts</td><td>Every conversation's waiter is killed with its process. A resumed conversation starts its waiter only after you write to it, so replies wait unheard. The page says "away" only for the home session (16 Dec: <code>river-board-mgmt</code> stayed deaf until asked why).</td><td>A resume hook tells the conversation to start its waiter at its next turn, whatever the message; each session's chip shows "away since &lt;time&gt;: send it any message".</td><td>D10</td></tr>
 <tr><td>You close another session's tab</td><td>Its open cards go to the archive with their <code>owner</code> kept, and its waiter ends (code 4). "Bring back" returns a card to the same, now silent, owner.</td><td>The close dialog also offers "Move its open cards to &lt;session&gt;".</td><td>D3</td></tr>
 <tr><td>A conversation works in a subfolder of the board's folder</td><td><code>board.py</code> finds the board by itself (0.26.2). A sibling folder, such as another worktree, still needs <code>join</code>.</td><td>The same; the chip shows the folder.</td><td>D6</td></tr>
+<tr><td>A conversation's shell moves into a worktree outside the board's folder</td><td>0.26.2 refuses with "No board here or in a parent folder". 0.24.1 made a new empty board there and listened to it (17 Dec, 51 minutes).</td><td>The conversation's binding decides, so it reaches its board from any folder. A waiter on an empty board ends at once and says so.</td><td>D11, D15</td></tr>
+<tr><td>The plugin is updated while conversations run</td><td>They keep their old code and hooks until a restart or <code>/reload-plugins</code>. An older <code>board.py</code> works against a newer server without a word.</td><td>Commands, waiter and Stop hook hand over to the newest installed version. A session whose hooks are too old is marked with its resume command.</td><td>D14</td></tr>
+<tr><td>A session should work on another project's board</td><td><code>join</code> writes a pointer into its folder.</td><td><code>/board</code> in that board's folder, or <code>board.py bind</code>, moves the binding. <code>join</code> stays for whole folders.</td><td>D11, D13</td></tr>
 <tr><td>A card has a side topic (the pin fix inside W8)</td><td>It lives in the transcript, or becomes another card by hand. A recurring card's result cards (<code>W57.1</code>) already use <code>parent</code> and <code>sub</code>.</td><td>A topic is a card <code>W9.1</code> with the same fields; the parent lists its topics, and it can be raised to a card.</td><td>D5</td></tr>
 </tbody></table></div>
 </div>
@@ -450,6 +506,40 @@ background:var(--mbg);color:var(--mfg);border:1px solid var(--mline);border-radi
 <div class="dec"><h3 style="margin-top:0">D10. Reconnecting after a restart <span class="warn">ruled: A</span></h3>
 <p class="note" style="margin:0 0 6px">A restart kills each conversation's waiter, a background task. The skill starts it again only at the end of a turn, and a resumed conversation takes no turn until you write to it.</p>
 <div class="opt"><b>&#10003;</b><span><span class="rec">Selected.</span> A <code>SessionStart</code> hook for <code>resume</code> adds a line to the conversation's context: its board session, and "start the waiter first thing at your next turn, whatever the message, and read what waited". The page already marks every session "not listening" (0.26.2); D10 adds since when and the remedy: "send that conversation any message". A conversation whose tab was closed rejoins only if the board still has open cards it owns. Not verified: whether such a hook can make a conversation act with no message; it is expected to add context only, so one message is still needed. Design only until D1 to D7 are ruled.</span></div></div>
+</div>
+</div>
+
+<h3 id="lifecycle-decisions">Lifecycle decisions: D11 to D15 <span class="warn">new</span></h3>
+<div class="grid2">
+<div>
+<div class="dec"><h3 style="margin-top:0">D11. How a conversation finds its board (binding)</h3>
+<p class="note" style="margin:0 0 6px">Today the shell's folder decides, and a folder outside the board's needs a <code>join</code> pointer of its own. A conversation's shell moves between the repos and worktrees it works on. Every shell command carries <code>CLAUDE_CODE_SESSION_ID</code> (the waiter already sends it), and every hook gets <code>session_id</code>.</p>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> Bind by conversation id. When a waiter connects, the server writes <code>~/.claude/river-board/sessions/&lt;claude id&gt;.json</code>: board folder, session name, first and last seen. Every <code>board.py</code> command and both hooks look there first; the current folder counts only for a conversation not yet bound. No pointer files in worktrees, no <code>--project</code>. When the current folder has another board, the bound one wins and the command says so in one line. To move a session to another project's board: <code>/board</code> in that folder, or <code>board.py bind &lt;folder&gt; --session &lt;name&gt;</code>. <code>join</code> stays for whole folders. Closing the tab or <code>board.py leave</code> removes the binding.</span></div>
+<div class="opt"><b>B</b><span>Keep the folder rule (0.26.2). A session in a worktree starts its waiter from the board's folder or passes <code>--project</code>, and the skill says so. A slip fails loudly, no longer silently.</span></div>
+<div class="opt"><b>C</b><span>A <code>join</code> pointer in every worktree a session uses: one file per effort folder, each naming one session, left behind when the worktree goes. Not recommended.</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D12. The machine registry (ledger)</h3>
+<p class="note" style="margin:0 0 6px"><code>~/.claude/river-board/boards/</code> exists: one entry per board, written at every server start, nothing about sessions.</p>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> Two small indexes, no board content: <code>boards/</code> as today, and <code>sessions/</code> for the bindings (D11), with board folder, session name, conversation folder, plugin version, first and last seen. Cards, topics, items and talk stay only in each board's <code>.claude/board/data/</code>. The board's own <code>sessions</code> record (D1) keeps what the page shows; the registry keeps where a conversation belongs. The server writes both. <code>board.py boards</code> adds each board's sessions and whether they listen.</span></div>
+<div class="opt"><b>B</b><span>A full ledger: the registry also copies every board's cards and topics, for a cross-board view without a server. Two copies to keep in step, which drift after any crash between the two writes.</span></div>
+<div class="opt"><b>C</b><span>No new registry; D1's per-board record only. A conversation outside the board's folder still can't find its board.</span></div></div>
+</div>
+<div>
+<div class="dec"><h3 style="margin-top:0">D13. One server per board, or one for the machine</h3>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> One per board, as today. Each board keeps its folder, port, token and version replacement, so boards are isolated with no extra rules. Joining across boards is a binding (D11) or a <code>join</code> pointer. The registry (D12) lists every board and session.</span></div>
+<div class="opt"><b>B</b><span>One server for the machine, serving every board under <code>/b/&lt;board&gt;/</code>. One port and one version, and a card could move between boards in one process. Costs: new paths, page addresses and tokens per board, and a crash or a version replacement stops every board at once.</span></div>
+<p class="note" style="margin:6px 0 0">None of the six cases came from the number of servers. They came from binding by folder, old code in running conversations, and lost waiters. B fixes none of these, so A, unless boards must share cards.</p></div>
+
+<div class="dec"><h3 style="margin-top:0">D14. Plugin updates and running conversations</h3>
+<p class="note" style="margin:0 0 6px"><code>claude plugin update</code> installs a new version folder and says "Restart to apply changes" (17 Dec: 0.24.1 to 0.26.2, both folders kept). A running conversation keeps its old folder for <code>board.py</code> and its hooks. The board can't restart or reload a conversation, and Claude Code offers no way for another process to do it.</p>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> A stable entry point and a version mark. From this version on, <code>board.py</code> and <code>board_hooks.py</code> first look up the newest installed river-board (<code>installPath</code> in <code>~/.claude/plugins/installed_plugins.json</code>, or <code>RIVER_BOARD_CODE</code> for a development clone like this board's), and hand over to it when it is newer. After an update, a running conversation's commands, waiter and Stop hook run the new code with no restart and no reload. Only a hook event the old version didn't register (D10's <code>SessionStart</code>) needs a restart. The Stop hook sends the version it was registered from, and the chip marks a session whose hooks are too old, with <code>claude --resume &lt;id&gt;</code>. Conversations on a version from before this change still need one restart.</span></div>
+<div class="opt"><b>B</b><span>Refuse older clients (409, "run /reload-plugins"). This forces the update, but stops a conversation mid-work, and a reload has ended a waiter before.</span></div>
+<div class="opt"><b>C</b><span>Warn only: the waiter and <code>check</code> print "board.py 0.24.1 is older than the server's 0.26.2: run /reload-plugins, then /board".</span></div></div>
+
+<div class="dec"><h3 style="margin-top:0">D15. A waiter that listens to the wrong board</h3>
+<p class="note" style="margin:0 0 6px">Today the page marks the session "not listening", but the conversation believes it waits and says nothing.</p>
+<div class="opt"><b>A</b><span><span class="rec">Recommended.</span> The waiter names its board: "Listening on indigo-platform (…/indigo-platform) as llm-evalutors, 3 open cards". A conversation reads a waiter's output only when it ends, so a waiter whose board has no cards at all ends at once with "this board has no cards: is it the right one?", and the conversation hears it in the same turn. Only "Open a board" writes a <code>board.json</code> or starts a server in a folder without one (0.26.2 holds this; A keeps it as a rule with a test).</span></div>
+<div class="opt"><b>B</b><span>As 0.26.2: the refusal without a board, nothing more.</span></div></div>
 </div>
 </div>
 </div>
@@ -542,6 +632,8 @@ and take W9 Session-aware board (design).</pre>
 <tr><td><code>held</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>a different id takes the name</td><td>"was d159aa24 until 13:47 UTC"</td><td>D1, D2</td></tr>
 <tr><td><code>noHook</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server</td><td>a waiter connects after a turn with lines and no turn sent; cleared when a turn arrives</td><td>chip, waiter, <code>check</code></td><td>D9</td></tr>
 <tr><td><code>parent</code>, <code>sub</code> (exist since 0.25.0)</td><td><code>streams/&lt;id&gt;</code></td><td><code>board.py new-card --parent</code>, page</td><td>a topic is opened; cleared when it is raised</td><td>page (topic list, back line), server check</td><td>D5</td></tr>
+<tr><td><code>board</code>, <code>session</code>, <code>folder</code>, <code>version</code>, <code>firstSeen</code>, <code>lastSeen</code></td><td><code>~/.claude/river-board/sessions/&lt;claude id&gt;.json</code></td><td>server</td><td>a waiter connects; removed when its tab is closed or on <code>board.py leave</code></td><td><code>board.py</code> and both hooks, to find the board; <code>board.py boards</code></td><td>D11, D12</td></tr>
+<tr><td><code>hookVersion</code></td><td><code>sessions/&lt;name&gt;</code></td><td>server, from the Stop hook's turn</td><td>each turn</td><td>chip: "hooks older than needed: restart"</td><td>D14</td></tr>
 <tr><td><code>kind: "moved"</code></td><td><code>talk</code></td><td>page or session</td><td>a card changes owner</td><td>Chat tab, the new owner's catch-up</td><td>D3</td></tr>
 </tbody></table></div>
 <p class="note"><code>claude_ids.json</code> becomes the <code>sessions</code> collection. The meters keep working from <code>claudeId</code>.</p>
@@ -554,7 +646,9 @@ and take W9 Session-aware board (design).</pre>
 <h2>Build and test</h2>
 <ol class="pass">
 <li>Talk to Roy with this page before building. PR #1 (pin rendering and inline code) is merged, and the Slack message mentions this design.</li>
-<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topic list, back line, Raise to a card; the fields exist), D8 (queue, listening during a turn, hand-off to agents; it starts with the mid-turn delivery test), D9 (missing-hook detection), D10 (resume hook; since when and the remedy on the "not listening" mark). Each updates <code>SKILL.md</code> with its behaviour.</li>
+<li>One pull request per group: D1+D2+D7 (sessions record, chip, naming), D3 (move), D4+D6 (fork and folder), D5 (topic list, back line, Raise to a card; the fields exist), D8 (queue, listening during a turn, hand-off to agents; it starts with the mid-turn delivery test), D9 (missing-hook detection), D10 (resume hook; since when and the remedy on the "not listening" mark), D11+D12+D15 (registry <code>sessions/</code>, binding lookup in <code>board.py</code> and the hooks, <code>bind</code> and <code>leave</code>, the waiter's first line and empty-board exit), D14 (stable entry point, hook version mark). Each updates <code>SKILL.md</code> with its behaviour.</li>
+<li>Order: D14 first, so every later change reaches running conversations without a restart; then D11+D12+D15; then D1+D2+D7. A conversation on a version from before D14 needs one last restart.</li>
+<li>D11 is tested with the 17 Dec case: a conversation that <code>cd</code>s into a sibling worktree between its write and its <code>wait</code> must still reach its board.</li>
 <li>Each comes with server and page tests in <code>tests/test_board.py</code>, and a run on a throwaway board in a scratch folder with two real conversations (<code>claude -n rb-test-a</code>, <code>-n rb-test-b</code>).</li>
 <li>Work in the worktree <code>~/workspace/git/public/cc-plugins-worktrees/session-aware-board</code>, never in the clone the live board runs from.</li>
 </ol>
@@ -563,9 +657,11 @@ and take W9 Session-aware board (design).</pre>
 <h2>Open questions</h2>
 <ol class="pass">
 <li>Should a move also wake the old owner, so it stops acting on the card mid-turn?</li>
-<li>Should a <code>sessions</code> record expire after a long silence, or stay as history?</li>
+<li>Should a <code>sessions</code> record and a registry binding (D11) expire after a long silence, or stay as history?</li>
 <li>Does Claude Code give a shell the conversation's display name? Not verified. If it doesn't, you type a title once per session on the page.</li>
 <li>Does Roy want this upstream, or as a fork-only feature?</li>
+<li>Does <code>/reload-plugins</code> always end a conversation's background tasks, or was 16 Dec a one-off? Seen once, not reproduced.</li>
+<li>Does a <code>SessionStart</code> hook receive <code>source: resume</code> and the session id, as Claude Code's documentation says? Not tested here; D10 depends on it. The Stop hook's <code>session_id</code>, which D11 uses, is read by today's hook.</li>
 </ol>
 </div>
 </div>
