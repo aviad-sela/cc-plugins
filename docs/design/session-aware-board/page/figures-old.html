@@ -1,6 +1,6 @@
 <!-- FIG:today -->
 <figure class="scroll">
-<svg class="dia" viewBox="0 0 980 560" role="img" aria-label="Conversations run board.py, which talks HTTP to one local server per project; the server alone writes the data files and streams events to the page and to each waiter; the Stop hook reads a conversation's transcript and posts the turn text" style="min-width:720px">
+<svg class="dia" viewBox="0 0 980 560" role="img" aria-label="Conversations run board.py, which talks HTTP to one local server per project; the server alone writes the data files and streams events to the page and to each waiter; the hooks post each conversation's sightings and, at turn end, the turn text read from its transcript" style="min-width:720px">
 <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
 <g font-family="Inter,sans-serif" font-size="13" fill="currentColor">
 <text x="20" y="24" font-weight="600">Claude Code conversations</text>
@@ -22,11 +22,11 @@
 <text x="32" y="246">46404af5 River-board mgmt</text><text x="32" y="266" opacity=".75">name: river-board-mgmt</text>
 <text x="332" y="144" font-weight="600" font-size="13">board.py</text>
 <text x="332" y="166">wait --session &lt;name&gt;</text><text x="332" y="184">batch / update / get</text><text x="332" y="202">status / check</text><text x="332" y="220" opacity=".75">stamps sid on its lines</text>
-<text x="332" y="324" font-weight="600" font-size="13">Stop hook</text><text x="332" y="344">board_hooks.py stop</text><text x="332" y="360" opacity=".75">at every turn's end</text>
+<text x="332" y="324" font-weight="600" font-size="13">Hooks (board_hooks.py)</text><text x="332" y="344">start: sighting</text><text x="332" y="360" opacity=".75">stop: turn text</text>
 <text x="592" y="124" font-weight="600" font-size="13">board_server.py</text>
 <text x="592" y="146">127.0.0.1:56452</text><text x="592" y="164">one per project</text><text x="592" y="182">keeps waiters by name</text><text x="592" y="200">refuses a 2nd waiter</text><text x="592" y="218">  of one name (409)</text><text x="592" y="236" opacity=".75">ends after 30 min idle</text>
 <text x="842" y="84" font-weight="600" font-size="13">board.html</text><text x="842" y="104">your browser</text><text x="842" y="122">or installed app</text><text x="842" y="140" opacity=".75">chips, tabs, forms</text>
-<text x="842" y="224" font-weight="600" font-size="13">.claude/board/</text><text x="842" y="246">data/&lt;coll&gt;/*.json</text><text x="842" y="264">claude_ids.json</text><text x="842" y="282">server.json</text><text x="842" y="300">attachments/</text><text x="842" y="318">meters/</text><text x="842" y="336" opacity=".75">in the project</text>
+<text x="842" y="224" font-weight="600" font-size="13">.claude/board/</text><text x="842" y="244">data/&lt;coll&gt;/*.json</text><text x="842" y="260">claude_ids.json</text><text x="842" y="276">hooks_seen.json</text><text x="842" y="292">server.json</text><text x="842" y="308">attachments/</text><text x="842" y="324">meters/</text><text x="842" y="340" opacity=".75">in the project</text>
 <text x="592" y="324" font-weight="600" font-size="13">.claude/board.json</text><text x="592" y="344">mode, title, home session</text><text x="592" y="360" opacity=".75">the pointer</text>
 <text x="32" y="474" font-weight="600" font-size="13">~/.claude/projects/-Users-sela-…-indigo-platform/  (Claude Code's own)</text>
 <text x="32" y="496">&lt;conversation id&gt;.jsonl   one transcript per conversation</text>
@@ -50,15 +50,15 @@
 <text x="520" y="152">writes</text><text x="522" y="214">event stream</text>
 <text x="788" y="102">events</text><text x="786" y="166">your replies</text>
 <text x="788" y="236">only writer</text>
-<text x="520" y="318">turn text</text>
+<text x="520" y="318">sighting, turn</text>
 <text x="142" y="400">Claude Code writes</text><text x="142" y="414">the transcript</text>
 <text x="408" y="414">reads the tail</text><text x="408" y="428">of one transcript</text>
-<text x="258" y="312">turn ends</text>
+<text x="258" y="298">start,</text><text x="258" y="312">turn end</text>
 <text x="688" y="284">home name</text>
 </g>
 </g>
 </svg>
-<figcaption>The real board, as it runs now. The green box is the one process that writes the data; the dashed box is Claude Code's own folder, which the board touches only through its adapter (<code>agent_claude.py</code>): the Stop hook's read of one transcript, and the SessionStart hook's meters setup.</figcaption>
+<figcaption>The real board, as it runs today. The green box is the one process that writes the data; the dashed box is Claude Code's own folder, which the board touches only through its adapter (<code>agent_claude.py</code>): the Stop hook's read of one transcript, and the start hook's meters setup. The hooks post each conversation's sightings by id, kept in <code>hooks_seen.json</code>; a waiter's connect writes its name and id to <code>claude_ids.json</code>. This board's conversations are all Claude Code; a Codex conversation has no waiter, and its hooks at start, prompt and end of turn carry its replies.</figcaption>
 </figure>
 <!-- /FIG -->
 

@@ -1,197 +1,231 @@
 # Session-aware river board
 
-Status: design for discussion. Nothing of it is built. Checked against river-board 0.33.0 (Roy's main, 969d663):
-Roy's releases up to 0.31.0 of 12-17, our fixes 0.31.1 to 0.32.1 of 12-18, and Roy's 0.33.0 of 12-20. Part 1 names
-0.32.1 where it describes behaviour; 0.33.0 leaves that behaviour as it was for Claude Code (section 1.5). The design began on 0.26.5; section 1.5
-lists what changed since and what it means for each decision, and `research/roy-0.27.2-to-0.31.0.md` gives the code
-evidence. Review round 1 (`review/design-review-1.md`) and the wave consultation (`review/consult-waves.md`) are
-folded in; the consultation's run on throwaway boards was repeated by the design session on 2026-12-17 with the same
-results.
+Status: design for discussion. Nothing of it is built. It describes river-board 0.34.0 (Roy's main, 5ef9e67); every
+`file:line` is at that commit, under `plugins/river-board/skills/board/`. The code evidence is in
+`research/roy-0.33.0-0.34.0.md`; the rulings are in `review/design-review-1.md`; the runs on throwaway boards behind
+cases S, W and R are in `review/consult-waves.md`.
 
-How to read it: Part 1 is the board as it works today, the two ways a command misses its board, and what Roy's
-releases since 0.26.5 changed for this design. Part 2 is the
-target: its concepts, how they relate, and how robust it is to changes in Claude Code. Part 3 is the waves: small pull
-requests, each later one brought in by an incident it fixes. Part 4 lists every decision. Each decision starts from
-a situation that happened or can happen, then the options with their cost, the recommendation, and Roy's position.
+How to read it: Part 1 is the board as it works today, for both agents, the two ways a command misses its board, and
+the incidents of 16 and 17 December. Part 2 is the target: the objectives, what 0.34.0 lacks for each, the principles
+the design follows, the concepts and the lifecycle. Part 3 is the waves: small pull requests, each later one brought
+in by an incident it fixes. Part 4 lists every decision. Each decision starts from a situation that happened or can
+happen, then the options with their cost, the recommendation, and Roy's position.
 
-What you rule on now, for wave 1: D15 (a waiter on a board that is not its conversation's), D11 (no board found),
-D1 (keep `claude_ids.json`; where the record shows), D19 (what the skill does when a waiter refuses) and D20 (which
-incident the wave 1 test reproduces). One question goes to Roy first: did his subfolder hold a pointer?
+What you rule on now: the objectives O1 to O6 (proposed), and for wave 1: D15 (a waiter on a board that is not its
+conversation's), D11 (no board found), D1 (one record per conversation; keep `claude_ids.json`), D19 (what the skill
+does when a waiter refuses), D20 (which incident the wave 1 test reproduces) and D24 (relaunching conversations after
+a restart: A, B or C). One question goes to Roy first: did his subfolder hold a pointer?
 
-# Part 1. Today (river-board 0.32.1)
+# Part 1. Today (river-board 0.34.0)
 
 ## 1.1 The concepts today
 
 | Concept | What it is | Identity | Made by | Lives in | Ends when |
 |---|---|---|---|---|---|
 | Project folder | A folder that holds a board's pointer | its path | the person, when they open a board there | the disk | the person deletes the pointer |
-| Pointer | `.claude/board.json`: `mode` (`local` or `joined`), title, home session name | the file | the conversation, by hand, at "Open a board" (no `board.py` command writes it) | the project folder | deleted by hand |
+| Pointer | `.claude/board.json`: `mode` (`local` or `joined`), title, the folder's session name (the home session) | the file | the conversation, by hand, at "Open a board" (no `board.py` command writes it) | the project folder | deleted by hand |
 | Board | The data: one file per document, `.claude/board/data/<collection>/<id>.json` | its project folder | the server, at the first write | the project folder | the folder goes |
-| Server | `board_server.py`: serves the page, the only writer, sends one event stream | port, pid and token in `.claude/board/server.json`; `server.lock` keeps it to one | any `board.py` command, when none answers | a process | 30 minutes with no page and no waiter; replaced by a newer `board.py` |
+| Server | `board_server.py`: serves the page, the only writer, sends one event stream | port, pid and token in `.claude/board/server.json`; `server.lock` keeps it to one | any `board.py` command, when none answers | a process | 30 minutes with no page and no waiter (`board_server.py:1137`); replaced by a newer `board.py` |
 | Registry | `~/.claude/river-board/boards/<hash>.json`: folder, title, home session, start time | a hash of the folder | the server, at every start | `~/.claude/river-board/` (or `$RIVER_BOARD_HOME`) | `board.py boards` drops an entry whose folder has no board |
 | Page | `board.html` in a browser | the server's address | the person | the browser | closed |
-| Session | A name that owns cards; the pointer's name is the home session | the name | the person ("work on the board as X"), or the home name | `owner` on cards; `claude_ids.json` keeps name to last conversation id | its tab is closed: its open cards are archived |
-| Team | A hub (`river_hub.py`, on a shared machine) carries notes between boards; a member is one board (0.31.0) | the member id, in `.claude/board/team.json` | `board.py team join <link>` | the hub and each board | the member leaves |
-| Conversation | One Claude Code conversation | `CLAUDE_CODE_SESSION_ID`, the same id the hooks get | the person | Claude Code | closed; `/clear` and a fork give a new id |
-| Waiter | `board.py wait --session <name>`, a background task of the conversation | the name: a second waiter for a name is refused while the first is connected (exit 3) | the conversation, at the end of each turn | a process | at every wake; with the conversation (exit 2); when its tab is closed (exit 4) |
-| Card | A work stream, `owner` = a session name, numbered `W<n>`. A teammate's note arrives as an incoming card that belongs to no session until the person takes it (0.31.0); the morning digest card is run by the server (0.30.0) | `W<n>` | a session, the person, the server or the hub | the board | archived |
-| Sub-card | A card with `parent` and `sub`, numbered `W<n>.<k>`: a recurring card's result, a spin-off (0.27.0), or a card moved under another. Shown as chips on its parent (0.28.0) and right after it in the list (0.31.1) | `W<n>.<k>`; `formerNo` keeps its label before a move | `new-card --parent`; Move under and `move-under` (0.31.0); ← and → on the grip and `move-out` (0.32.0) | the board | archived |
+| Agent and adapter | Claude Code or Codex. Each has one adapter, `agent_claude.py` or `agent_codex.py`, the only file that reads that agent's variables, folders, hook input and commands; the rest asks `agent.current()` (`agent.py:18`, `agent.py:31`) | the agent's name | the plugin | the plugin code | - |
+| Conversation | One agent conversation | the agent's conversation id (`session_id()`, `agent_claude.py:32`, `agent_codex.py:33`), the same id its hooks get | the person | the agent | closed; on Claude Code `/clear` and a fork give a new id |
+| Session | A name that owns cards; the pointer's name is the home session | the name | the person ("work on the board as X"), or the folder's name | `owner` on cards | its tab is closed: its open cards are archived |
+| Waiter | `board.py wait --session <name>`, a background task of a Claude Code conversation (Codex has none) | the name: a second waiter for a name is refused while the first is connected (exit 3) | the conversation, at the end of each turn | a process | at every wake; with the conversation (exit 2); when its tab is closed (exit 4) |
+| Hooks | Claude Code: `SessionStart` runs `meters-setup` and `board_hooks.py start`; `Stop` runs `board_hooks.py stop`. Codex: start, prompt and end of turn | - | the agent, from `hooks/hooks.json` (Claude Code) or `board.py init --agent codex`, when the conversation's process starts | the agent | the process ends; `/reload-plugins` reloads them on Claude Code |
+| Hook sightings | `.claude/board/hooks_seen.json`: per conversation id, its agent and the last start, prompt and stop times, the last 50 conversations. No session name | the conversation id | the server, from each hook's `POST /api/seen` or `/api/turn` (`board_hooks.py:94`, `board_server.py:616`) | the board folder | pushed out by newer ones |
+| Name map | `.claude/board/claude_ids.json`: session name to the last conversation id | the name | the server, when a waiter connects with `claude_session=<id>` (`board.py:733`, `board_server.py:657`) | the board folder | overwritten by the next waiter under the name |
+| Doctor | `board.py doctor`, and the settings menu's Connection check (`GET /api/doctor`): agent, hooks installed, start and stop hooks seen, server, waiter, then one line per conversation the hooks were seen for | - | the person or a session | `board_doctor.py` | - |
+| Team | A hub (`river_hub.py`) carries notes and shared cards between people's boards; a member is one board | the member id, in `.claude/board/team.json` | `board.py team join <link>` | the hub and each board | the member leaves |
+| Card | A work stream, `owner` = a session name, numbered `W<n>`. A teammate's note arrives as an incoming card that belongs to no session until the person takes it; the morning digest card is run by the server | `W<n>` | a session, the person, the server or the hub | the board | archived |
+| Sub-card | A card with `parent` and `sub`, numbered `W<n>.<k>`: a recurring card's result, a spin-off, or a card moved under another. Shown as chips on its parent and right after it in the list | `W<n>.<k>`; `formerNo` keeps its label before a move | `new-card --parent`; Move under and `move-under`; ← and → on the grip and `move-out` | the board | archived |
 | Item | An ask, a decision, a note or a reply on a card | its id | a session or the person | the board | closed |
-| Topic | One problem put to the person for a ruling: one decision item (`topics.md`, 0.26.4) | the item | a session | the board | the item is closed |
-| Hooks | `SessionStart`: sets up or refreshes the session meters (0.27.0). `Stop`: sends a turn's text to the board | - | Claude Code, from `hooks.json`, when the conversation's process starts | Claude Code | the process ends; `/reload-plugins` reloads them |
-| Adapter | `agent.py` and `agent_claude.py` (0.30.0): the one place that reads Claude Code: the conversation id, hook input, the plugins folder | - | the plugin | the plugin code | - |
-| Plugin code | `board.py`, server, page, hooks, skill | its version | `claude plugin install`; Claude Code's auto-update (0.26.5) | the plugin cache, one folder per version (or the clone, for a folder marketplace) | an old folder is removed 14 days after an update unless in use |
+| Topic | One problem put to the person for a ruling: one decision item (`topics.md`) | the item | a session | the board | the item is closed |
+| Plugin code | `board.py`, server, page, hooks, skill | its version | `claude plugin install`; Claude Code's auto-update | the plugin cache, one folder per version (or the clone, for a folder marketplace) | an old folder is removed 14 days after an update unless in use |
 
 ## 1.2 How the pieces work together
 
 <!-- FIG:today -->
 
-How a command finds its board and its code today:
+How a command finds its board and its code:
 
-1. **Board:** the folder the command runs in, or its nearest parent with a pointer (0.26.2), the way git finds a
-   repository. A `joined` pointer sends it on to another folder's board. With none it refuses and writes nothing.
-   The Stop hook takes its start folder as it is, with no upward search.
+1. **Board:** the folder the command runs in, or its nearest parent with a pointer, the way git finds a repository
+   (`find_project`, `board.py:1771`; `board_project`, `board.py:1787`). A `joined` pointer sends it on to another
+   folder's board. With none it ends with exit 1, "No board here or in a parent folder" (`board.py:133`), and writes
+   nothing. The hooks take their start folder as it is, with no upward search (`board_folder_of`,
+   `board_hooks.py:68`).
 2. **Code:** the skill names `<this skill's folder>/board.py`, the folder of the version the conversation loaded.
-   Both hooks run from the version the process registered. Every read of Claude Code goes through the adapter.
+   The hooks run from the version the process registered.
 3. **Server version:** a `board.py` newer than the running server replaces it. An older one works against a newer
    server and says nothing. A waiter whose server ended starts it again from its own folder, at its own version.
-4. **New version:** auto-update puts it on disk (0.26.5). The header's update dot (0.29.0) names the step: reload
-   this page (the server is newer than the page), type `/reload-plugins` in your sessions (Claude Code installed a
-   newer version than the server runs), or update (the marketplace publishes a newer one). Each running conversation
-   stays on its old code until the person types `/reload-plugins`.
+4. **New version:** Claude Code's auto-update puts it on disk. The header's update dot names the step: reload this
+   page (the server is newer than the page), type `/reload-plugins` in your sessions (Claude Code installed a newer
+   version than the server runs), or update (the marketplace publishes a newer one). Each running conversation stays
+   on its old skill text and hooks until the person types `/reload-plugins`; a waiter moves to the new code at its
+   next reply.
 
-How a card and a conversation talk: the person replies on the page; the server stores it at once; the session's
-waiter wakes and ends, which tells the conversation; the conversation reads the reply, acts, writes back through
-`board.py`, and starts its waiter again at the end of its turn. A busy conversation has no waiter until its turn
-ends.
+How a reply reaches a conversation (`REPLIES_THROUGH_HOOKS`, `agent_claude.py:23` and `agent_codex.py:22`):
+
+- **Claude Code, through a waiter.** The person replies on the page; the server stores it at once; the session's
+  waiter wakes and ends, which tells the conversation; the conversation reads the reply, acts, writes back through
+  `board.py`, and starts its waiter again at the end of its turn. A busy conversation has no waiter until its turn
+  ends. "Listening" on the page means a waiter is connected.
+- **Codex, through its hooks.** The start hook returns the board's status and any waiting replies
+  (`board_hooks.py:166`); the prompt hook adds waiting replies to what the person typed; the end-of-turn hook
+  continues the conversation with new replies (`board_hooks.py:195`). An idle Codex conversation reads nothing until
+  one of its hooks runs.
 
 <!-- FIG:messages -->
 
+How the board knows which conversation is behind a session:
+
+- Every hook run posts a sighting by conversation id: start, prompt or stop, with the agent (`board_hooks.py:94`).
+  The server keeps them in `hooks_seen.json` (`board_server.py:616`). A sighting carries no session name.
+- A waiter connects with `claude_session=<id>` (`board.py:733`); the server writes `claude_ids[name] = id` to
+  `claude_ids.json` (`board_server.py:657`). This is the only place a name meets a conversation id, so a Codex
+  conversation, which runs no waiter, is never named.
+- `doctor` joins the two: one line per conversation the hooks were seen for, newest first, with its sightings, its
+  name when a waiter gave one, and on Claude Code whether that name's waiter listens (`session_report`,
+  `board_doctor.py:193`). It checks the board found from its own folder.
+- Team boards share cards per person. A shared card carries no `owner` and no session name (`CARD_KEYS`,
+  `river_hub.py:79`), so sessions stay on the Mac that holds the board.
+
+After a restart every waiter is gone, and the board cannot start a conversation: neither agent offers another process
+a way to. Bringing a session back is done by hand: its last id from `claude_ids.json`; `claude --resume <id>` in the
+board's folder, or the VS Code panel's past conversations opened in that folder; then the message
+"/river-board:board, work on the board as <name>". A resumed Claude Code conversation listens only after that message.
+After a plugin update the person types `/reload-plugins` in each conversation.
+
 ## 1.3 Two ways a command misses its board
 
-Every lost connection on the board side comes down to one of two cases. Each was run on throwaway boards with the
-0.26.5 code (`review/consult-waves.md`, cases S and W; repeated by the design session).
+Every lost connection on the board side comes down to one of two cases. Each was run on throwaway boards
+(`review/consult-waves.md`, cases S and W); the lookup that decides them, `find_project` and `board_project`, is the
+same on 0.34.0.
 
 <!-- FIG:classes -->
 
-| Case | What the command finds | What 0.32.1 does (as since 0.26.2) | Who is told |
+| Case | What the command finds | What 0.34.0 does | Who is told |
 |---|---|---|---|
-| S: no pointer | Nothing in the folder or above it: the shell is in a sibling worktree, as on 12-17 | Exit 1, "No board here or in a parent folder", nothing written | The conversation, if it reads the error. The skill's rule "any other error: start it again" restarts it in the same folder |
-| W: wrong pointer | A pointer nearer than the conversation's board: a board in a subfolder, a pointer copied into a worktree by git, a board in a workspace root | The waiter connects to that board, prints nothing and keeps running; the right board shows nobody listening; both boards now hold the conversation's id | Nobody. Replies on the right board wait unread |
+| S: no pointer | Nothing in the folder or above it: the shell is in a sibling worktree, as on 12-17 | Exit 1, "No board here or in a parent folder", nothing written | The conversation, if it reads the error. The skill's rule "any other error: start it again" (`SKILL.md:159`) restarts it in the same folder |
+| W: wrong pointer | A pointer nearer than the conversation's board: a board in a subfolder, a pointer copied into a worktree by git, a board in a workspace root | The waiter connects to that board, prints nothing and keeps running; the right board shows nobody listening; both boards now hold the conversation's id. `doctor` run there reports that board as fine | Nobody. Replies on the right board wait unread |
 
-0.26.2 made case S loud: before it, a waiter took the current folder as its project and made an empty board there,
-which is the 12-17 case. Case W is the one that still loses replies without anyone being told.
+Case S fails loudly; case W loses replies without anyone being told.
 
 ## 1.4 What went wrong, 16 and 17 December
 
 Seven times a session stopped hearing its cards, or never started. Each was found only when the person asked the
 conversation why it did not answer.
 
-| When (UTC) | What happened | Cause | Case |
-|---|---|---|---|
-| 12-16 13:32 | The start message for `river-board-mgmt` went into the wrong conversation (d159aa24), which then held two names | A name belongs to whichever conversation starts its waiter, and nothing shows which | name |
-| 12-16 | The `testing` conversation (a8c6056c) wrote 47 talk lines and 0 turns reached the board | Its process started under 0.9.0; hooks are registered at process start | hook |
-| 12-16 | `/reload-plugins` in `river-board-mgmt` ended its waiter | The waiter is a background task; a second `/reload-plugins` on 12-17 did not end it | waiter lost |
-| 12-16 | A VS Code restart ended every waiter; `river-board-mgmt` stayed deaf until asked | A resumed conversation starts its waiter only at its next turn | waiter lost |
-| 12-16 16:09 | A board server started in `indigo-worktrees/os-prep-references/indigo-plugin-base` | As 12-17, as far as the registry shows | S (old code) |
-| 12-17 09:50 | `llm-evalutors` listened for 51 minutes to an empty board it had just made; its T2 and T7 replies went unread | Below | S (old code) |
-| 12-16 (Roy) | Roy's session waited on a board in a subfolder; its replies were lost | Not known: either old code made a board there (S, fixed by 0.26.2) or the subfolder held a pointer (W, open) | S or W |
+| When (UTC) | What happened | Cause | Case | Objective |
+|---|---|---|---|---|
+| 12-16 13:32 | The start message for `river-board-mgmt` went into the wrong conversation (d159aa24), which then held two names | A name belongs to whichever conversation starts its waiter, and nothing shows which | name | O2 |
+| 12-16 | The `testing` conversation (a8c6056c) wrote 47 talk lines and 0 turns reached the board | Its process started under 0.9.0; hooks are registered at process start | hook | O2, O5 |
+| 12-16 | `/reload-plugins` in `river-board-mgmt` ended its waiter | The waiter is a background task; a second `/reload-plugins` on 12-17 did not end it | waiter lost | O2, O5 |
+| 12-16 | A VS Code restart ended every waiter; `river-board-mgmt` stayed deaf until asked | A resumed conversation starts its waiter only at its next turn | waiter lost | O3 |
+| 12-16 16:09 | A board server started in `indigo-worktrees/os-prep-references/indigo-plugin-base` | As 12-17, as far as the registry shows | S (code older than the refusal) | O1 |
+| 12-17 09:50 | `llm-evalutors` (b2bb8234) wrote to its card from `indigo-platform`, then Claude Code put its shell back in `indigo-worktrees/evaluator-try/indigo-core/packages/evaluation/src/indigo/evaluation`; it started its waiter there with the 0.24.1 code, which made an empty board on a new server (port 49588). It listened there for 51 minutes; its T2 and T7 replies went unread until the person asked at 10:41 | The board is found from the shell's folder. Today's code refuses there (case S); `indigo-worktrees` is not under `indigo-platform`, so it still does not reach the board | S (code older than the refusal) | O1 |
+| 12-16 (Roy) | Roy's session waited on a board in a subfolder; its replies were lost | Not known: either older code made a board there (S) or the subfolder held a pointer (W) | S or W | O1 |
 
-The 12-17 case, from that conversation's transcript (b2bb8234) and the processes:
-
-1. 09:50:43: it wrote to its card with `cd /Users/sela/workspace/git/ops/indigo-platform; python3 <cache>/0.24.1/.../board.py ...`. Right board.
-2. 09:50:47: Claude Code put its shell back in its last folder, `indigo-worktrees/evaluator-try/indigo-core/packages/evaluation/src/indigo/evaluation`.
-3. 09:50:56: it started `board.py wait --session llm-evalutors` from the 0.24.1 cache with no `cd`.
-4. 0.24.1 took the current folder as the project, started a new server there (port 49588) and wrote an empty board.
-   0.26.5 and later refuse instead (case S); `indigo-worktrees` is not under `indigo-platform`, so it would still not reach
-   the board.
-5. The real board had no waiter for `llm-evalutors`: the page marked it "not listening", the conversation believed
-   it was listening.
-6. 10:41:50: the person asked "did you receive W12 latest asks?".
-
-What the cases share: a conversation finds its board by the folder its shell happens to be in, finds its code by
-the folder its skill was loaded from, and listens through a background task its own process can lose. All three
-drift, and nothing tells the conversation.
-
-## 1.5 What changed since the design began (0.26.5 to 0.33.0)
-
-Roy released 0.27.0 to 0.31.0 on 12-17; our fixes 0.31.1 to 0.32.1 followed on 12-18; Roy released 0.33.0 on 12-20.
-None of them changes how a
-command finds its board (`find_project`, `board_project`), the waiter, or `claude_ids.json`, so neither case of 1.3 and
-none of the incidents of 1.4 is fixed by them. They change where wave 1's code goes and shrink some later decisions.
-
-| Version | What it brought | What it means here |
-|---|---|---|
-| 0.27.0 | A `SessionStart` hook (meters setup); spin-off cards numbered under their card | D10's resume line goes into this hook entry, not a new hook |
-| 0.28.0 | Sub-cards as chips on their parent; a turn's full text in place | D5's basic form is built |
-| 0.29.0 | The update dot with What's new; the CHANGELOG | D14's "tell the person" half is built; D23's case is now shown, not prevented |
-| 0.30.0 | One adapter for Claude Code (`agent.py`, `agent_claude.py`); the morning digest card | Wave 1 reads the conversation id through the adapter; D21 and D22 change one seam (`board_folder_of`) and read hook input through it |
-| 0.31.0 | Team boards and a hub; teammates' notes as incoming cards; Move under | A card now has one of three owners: a session, nobody (incoming), or the home session after a take; the record and the wave 1 marks leave incoming cards out, as `owns()` does. Move under changes a card's number, not its owner, so D3's action is named "Move to session" |
-| 0.31.1 to 0.32.1 (ours) | A family stays together in the list; `move-out`; ← and → on the grip; a card returning under its old parent gets its old label back | D5 shrinks to sub-cards owned by another session than their parent |
-| 0.33.0 | A Codex CLI adapter that hands replies to its session through hooks (start, prompt, end of turn), no waiter; a second `SessionStart` entry, `board_hooks.py start`, that tells the server each conversation id it sees, kept in `hooks_seen.json` (start, prompt, stop times, the last 50); `board.py doctor` and the Connection check per session; `board.py init`; the claude.ai copy as page data; phone push | D1's record has a second source, by conversation id: when each was last seen. D10's resume line goes into `start()` of `board_hooks.py`, which already returns the board status and waiting replies to a Codex session; whether that text makes a resumed Claude Code conversation act before a message is still the open test. `doctor` reports a session's hooks and waiter but lists no resume command |
+What the cases share: a conversation finds its board by the folder its shell happens to be in, finds its code by the
+folder its skill was loaded from, and listens through a background task its own process can lose. All three drift,
+and nothing tells the conversation.
 
 # Part 2. The target design
 
-## 2.1 Goals
+## 2.1 Objectives (proposed)
 
-1. A conversation never silently loses its board: it reaches it from any folder, or is told plainly that it did not.
-2. Anyone can see which conversation a session name belongs to.
-3. A new river-board version reaches running conversations without a restart where Claude Code allows it.
-4. River-board's own upgrades can be tested beside the live board without touching it.
+Proposed on 12-20 and awaiting the person's confirmation.
 
-Not a goal: the board starting, restarting or reloading a conversation. Claude Code offers no way for another
-process to do that.
+| # | Objective | Gap it closes (2.2) | Decisions |
+|---|---|---|---|
+| O1 | Find the right board, or say so: every command and waiter, from any folder of the project or a worktree, reaches the board its session belongs to, or stops with a plain message | Case W is silent; `doctor` checks the board of its own folder | D15, D11, D19, D20, D21 |
+| O2 | One visible record per session: name, agent, conversation id, folder, last seen, listening (waiter or hooks), for both agents, on the page and in `doctor` | Names come only from waiters; Codex sessions are never named; the page shows no conversation | D1, D9, D22 |
+| O3 | Bring sessions back after a restart: a sessions list with each session's folder and resume command; a resumed conversation reconnects with one message, later by itself if a hook can do it. The board never starts a conversation | No list; resume by hand from `claude_ids.json`; a resumed Claude Code conversation is deaf until a message | D10, D24 |
+| O4 | Cards follow sessions: move a card to another session; sub-cards owned by another session than their parent | No command; `owner` is written by hand | D3, D5 |
+| O5 | An update reaches running conversations with the fewest steps: at most `/reload-plugins`; waiter and server on the installed version | A reload per conversation; the server runs the newest `board.py` that ran, or a waiter's own | D14, D23 |
+| O6 | Test river-board changes beside the live board without touching it | By hand, with `RIVER_BOARD_HOME` and a scratch folder | D16, D18 |
 
-## 2.2 The concepts and how they relate
+Not objectives: the board starting or resuming a conversation (neither agent offers another process a way to);
+sessions shared across machines through the hub (the hub shares people's cards, P5).
+
+## 2.2 Gaps on 0.34.0
+
+| Objective | What 0.34.0 does | What is missing |
+|---|---|---|
+| O1 Right board | A command finds the nearest pointer up from its folder (`board.py:1771`); with none it refuses (case S). `doctor` checks the board found from its own folder | Case W (a nearer pointer of another board) is silent, and `doctor` run there reports that board as fine. Case S refuses where the conversation's board is known from its id. The Stop hook does not post from a folder below or beside the board (`board_hooks.py:68`) |
+| O2 Record | The name-to-id map comes only from waiters (`board.py:733`, `board_server.py:657`). Hook sightings carry the id and agent but no name (`board_hooks.py:94`). `doctor` lists conversations with their sightings and, when a waiter gave one, their name (`board_doctor.py:193`); it reports a conversation whose start hook was not seen, with the fix (`board_doctor.py:119`) | One record keyed by conversation id: name, agent, folder, start, prompt, stop, waiter. A Codex session gets its name from the hooks, which know the folder's session name (`server_of`, `board_hooks.py:80`). The page shows none of it |
+| O3 Relaunch | `doctor` lists conversations newest first with their sightings. The Codex start hook returns the board's status and waiting replies (`board_hooks.py:166`); the Claude Code one only records the sighting (`board_hooks.py:178`) | A sessions list with each session's folder and resume command, the command given by the adapter (P1). Claude Code: `claude --resume <id>`; Codex: not checked (`docs/agents/codex.md:82` names `codex exec resume <id>` for headless runs only). The Claude Code board line in the same `start()`; whether it makes a resumed conversation act before a message is not tested |
+| O4 Cards | Move under changes a card's number and parent, not its owner | A move to another session. `owner` stays local (P5), so a move never reaches the hub |
+| O5 Versions | The server restarts on the newest `board.py` that runs; a waiter switches to new code at its next reply; skill text and hooks only after `/reload-plugins`. The update dot shows a server older than the installed version | A waiter that restarts the server on the installed version (`installed_version`, `board_server.py:386`), not its own |
+| O6 Test boards | `RIVER_BOARD_HOME` and a scratch folder isolate a test board | Named instances (D18) |
+
+## 2.3 Principles the design follows
+
+| # | Principle | Evidence | What it means here |
+|---|---|---|---|
+| P1 | Everything agent-specific sits in one adapter per agent; the rest asks `agent.current()`. A test fails when another file names an agent's variables, folders or commands | `agent.py:18`, `tests/test_agent_guard.py`, reference.md "Agents" | The conversation id, the resume command and every hook input are read through the adapter; the record and the sessions list name no agent's commands themselves |
+| P2 | A reply reaches a conversation by a waiter (Claude Code) or by the hooks at start, prompt and end of turn (Codex). "Listening" means a waiter only on Claude Code | `agent_claude.py:23`, `agent_codex.py:22`, `board_hooks.py` `start`, `prompt`, `stop` | The record's "listening" is "waiter" for Claude Code and "hooks" for Codex; checks about a waiter (D15, D19, D22) apply to Claude Code only |
+| P3 | The hooks are the board's sensor of conversations: each sighting is kept per conversation id in `hooks_seen.json`; `doctor` and the Connection check read it | `board_hooks.py:94`, `board_server.py:616`, `board_doctor.py:193` | The record grows out of the sightings: the hooks add the session name, the waiter adds its name and connect times |
+| P4 | The server is a plain local store; the session owns its card's content, times included | `board_server.py` (no time check but a parked card's `due`, line 557) | The record is written by the server from what waiters and hooks send; it judges nothing but the two marks of D1 |
+| P5 | The team hub shares cards per person. A shared card carries no `owner` and no session name | `river_hub.py:79`, `board_share.py` | Records, sessions lists and card moves stay local; nothing here touches the hub |
+| P6 | Each pull request carries its changelog entry and version; the update dot announces it | `CHANGELOG.md` header | Each wave is one pull request with its CHANGELOG lines and version bump |
+
+## 2.4 The concepts and how they relate
 
 ```
 person
  └── board            one per project folder the person picks (pointer + .claude/board/)
       ├── server      one per board, started on demand, replaced by newer code
-      ├── session     a name; its record says which conversation holds it            (wave 1)
+      ├── record      one per conversation id: name, agent, folder, sightings, waiter   (wave 1)
+      │                fed by the hooks (both agents) and the waiter (Claude Code)
+      ├── session     a name; the record says which conversation holds it
       │    └── card   owner = the session name (an incoming team note: none until taken)
       │         ├── item       asks, decisions, notes; a topic put to the person = one decision item
       │         └── sub-card   W<n>.<k>: a result, a spin-off or a moved card, shown under its card
-      └── page
+      └── page        shows the record on chips, tabs and the sessions list
 
-conversation (Claude Code id) ── holds ──> one session name on one board
+conversation (Claude Code or Codex id) ── holds ──> one session name on one board
+             Claude Code: listens through a waiter      Codex: through its hooks, no waiter
                               ── finds ──> its board by the folder; the record refuses a wrong one (wave 1)
                                            and answers when no folder has one (wave 1 or 2)
 registry (~/.claude/river-board/boards/) ── lists the boards; read to find the records
-team hub (0.31.0)  ── carries notes between boards; this design does not change it
+team hub  ── carries notes and shared cards between people's boards; this design does not change it
 
-later, each with its incident: instances for test boards, a code record and launcher, a sessions registry
+later, each with its incident: instances for test boards, a code record and launcher, a machine sessions registry
 ```
 
 | Concept | Identity | Made by | Ends when | Changes from today |
 |---|---|---|---|---|
-| Session record | the name, on its board | the server, when a waiter connects | the tab is closed (`closedAt`, wave 2) | new (wave 1); `claude_ids.json` stays beside it |
+| Session record | the conversation id, on its board | the server: at each hook sighting (with the folder's session name) and when a waiter connects or leaves (with its name) | the tab is closed (`closedAt`, wave 2) | new (wave 1); grows out of `hooks_seen.json`; `claude_ids.json` stays beside it |
+| Sessions list | - | the page and `board.py sessions`, from the records | - | new (wave 1 with D24 B) |
 | Board lookup | - | `board.py`, before a waiter connects | - | the record can stop a waiter (wave 1) and answer when no pointer is found |
-| Card, item, sub-card | as today | as today | as today | a card moved to another session wakes its new owner (wave 2) |
+| Card, item, sub-card | as today | as today | as today | a card moved to another session wakes its new owner (D3) |
 
 Relations that hold everywhere:
 
 - The folder decides which board a command reaches. The record never sends a command to another board while a
   folder has one; it can only stop a waiter and say which board is this conversation's.
 - A session name is held by one conversation at a time; a new holder is shown on the page.
+- A Codex session has no waiter: its record comes from its hooks, and it counts as listening while its hooks are
+  seen.
 - A topic is an item; a sub-card is a card. Neither replaces the other.
 
-## 2.3 Lifecycle, end to end
+## 2.5 Lifecycle, end to end
 
-| Stage | Today (0.32.1) | Target | Wave |
+| Stage | Today | Target | Wave |
 |---|---|---|---|
 | 1. Open a board | The conversation writes the pointer by hand | `board.py open` writes it and refuses a folder that has one | later |
 | 2. Server | One per board, started by any command, replaced by a newer one | A waiter restarts the installed version's server, not its own | 2 |
-| 3. A conversation joins | The waiter connects; `claude_ids.json` is written | The server also writes the session record and shows it | 1 |
+| 3. A conversation joins | Claude Code: the waiter connects and `claude_ids.json` is written. Both agents: the start hook records a sighting by id | The server also writes the record: id, agent, name, folder; shown on the page and in `doctor` | 1 |
 | 4. A waiter finds the board | The nearest pointer up from the shell's folder | The same; refused when the conversation is recorded on another board and never on this one; with no pointer, the one board it is recorded on | 1 |
-| 5. Listening | A background waiter per turn | Its first line names the board, the name and since when it listens there | 1 |
-| 6. Turns | The Stop hook posts from its start folder only | The Stop hook finds the board through the record; it checks a waiter runs | 2 |
+| 5. Listening | Claude Code: a background waiter per turn. Codex: the hooks hand over replies | Claude Code: the waiter's first line names the board, the name and since when it listens there | 1 |
+| 6. Turns | The Stop hook posts from its start folder only | The Stop hook finds the board through the record; on Claude Code it checks a waiter runs | 2 |
 | 7. A new version | Auto-update; the update dot; `/reload-plugins` per conversation | As today; a launcher only with its incident | later |
-| 8. Restart or resume | Waiters die with the process; deaf until a message. A `SessionStart` hook runs, for the meters only | The Stop hook check (wave 2); a resume line in the existing `SessionStart` hook, after a test | 2 |
-| 9. Cards between sessions | A plain `owner` write (Move under changes the number, not the owner) | Closing a tab offers to move its cards to another session | 2 |
+| 8. Restart or resume | Waiters die with the process; a Claude Code conversation is deaf until a message, and its start hook only records the sighting. A Codex start hook returns status and waiting replies | A sessions list with each session's folder and resume command (D24 B); a board line from the Claude Code start hook, after a test (D10) | 1, 2 |
+| 9. Cards between sessions | A plain `owner` write (Move under changes the number, not the owner) | "Move to session" on the card; closing a tab offers to move its cards | 1 with D24 B, 2 |
 | 10. Leave or end | Closing a tab archives the cards; the end mark lives 600 s in memory | `closedAt` on the record; `/clear` marks the session ended | 2, later |
 
-## 2.4 Folder pointer or conversation id
+## 2.6 Folder pointer or conversation id
 
 Both stay. Three forms were weighed for how a command uses them.
 
@@ -218,71 +252,64 @@ the only signal that reaches a conversation from a background task without it as
 not delivered until the task ends or is read. Binding first stays in "later", and needs a redesign before it is built:
 a scratch board has to refuse or ask, not redirect.
 
-## 2.5 New versions: today and the next step
+## 2.7 New versions: today and the next step
 
-0.26.5 solved **delivery**: one install command, and auto-update puts a new version on disk. 0.29.0's update dot
+**Delivery** is solved: one install command, and Claude Code's auto-update puts a new version on disk. The update dot
 tells the person which step is due. **Activation** stays with the person: each running conversation keeps its old
-`board.py` and hooks until `/reload-plugins` or a restart.
+skill text and hooks until `/reload-plugins` or a restart.
 
-| Question | Today (0.32.1) | Target |
+| Question | Today | Target |
 |---|---|---|
 | How a new version gets on disk | Claude Code auto-update | The same |
-| How a running conversation starts using it | `/reload-plugins` in each conversation | The same; a launcher later, with its incident |
+| How a running conversation starts using it | `/reload-plugins` in each conversation; a waiter moves to the new code at its next reply | The same; a launcher later, with its incident |
 | Which version runs the server | The newest `board.py` that ran a command, or the waiter's own after a crash; the update dot shows when the installed version is newer | The installed version, also when a waiter restarts it (wave 2, D23) |
 | A development clone | A folder marketplace is re-read from the clone by `/reload-plugins`; `claude plugin update` says "nothing to update" (seen 12-17 and 12-18) | Later: a pin (D14) |
 
-## 2.6 Robustness to changes in Claude Code
+## 2.8 Robustness to changes in the agents
 
-| Claude Code feature | Documented | Used today | Used by the target | If it changes | Fallback |
+| Agent feature | Documented | Used today | Used by the target | If it changes | Fallback |
 |---|---|---|---|---|---|
-| `CLAUDE_CODE_SESSION_ID` in shell commands | Yes; new on `/clear` and a fork | Talk lines, waiter, meters, read through the adapter | Session record, the check and the lookup (wave 1), through the adapter | No record is written | The folder rule, as today |
-| The adapter (`agent_claude.py`, 0.30.0) | ours | Every read of Claude Code | The same; each new read goes there | One file to change | - |
-| `session_id`, `source`, `background_tasks` in hook input | Yes | `session_id` in the Stop hook | Stop hook lookup and waiter check (wave 2); resume hook | Those hooks do nothing | Today's behaviour |
+| `CLAUDE_CODE_SESSION_ID` in shell commands | Yes; new on `/clear` and a fork | Talk lines, waiter, meters, read through the adapter | Record, the check and the lookup (wave 1), through the adapter | No record is written by the waiter | The folder rule, as today |
+| The adapters (`agent_claude.py`, `agent_codex.py`) | ours | Every read of an agent | The same; each new read, the resume command included, goes there | One file per agent to change | - |
+| `session_id`, `source`, `background_tasks` in Claude Code hook input | Yes | `session_id` in every hook | The record's sightings; Stop hook lookup and waiter check (wave 2); start hook board line | Those hooks do nothing | Today's behaviour |
+| Codex hooks (start, prompt, end of turn) | Yes (`docs/agents/codex.md`) | Replies and sightings for Codex | The record's Codex rows and their name | No Codex record | The folder's session, as today |
 | `installed_plugins.json` | Yes | The update dot | The server a waiter restarts (wave 2) | The dot goes quiet | The waiter's own version, as today |
 | `/reload-plugins` | Its effect on background tasks is not stated | The remedy the update dot names | - | - | A restart |
 | The shell's folder after a `cd` | Reset outside the working folders | The board lookup | The board lookup, checked by the record | - | The record |
-| Skill text after compaction | The first 5,000 tokens are kept (about 20 KB of the 74 KB skill) | "Wake-up" survives; "Several sessions" does not | New waiter rules go into "Wake-up" | - | - |
-| Background tasks | End with the process; not restored on a resume | The waiter | The waiter; the Stop hook checks it runs | - | The resume hook |
+| Skill text after compaction | The first 5,000 tokens are kept (about 20 KB of the 83 KB skill) | "Wake-up" (`SKILL.md:132`) survives; later sections do not | New waiter rules go into "Wake-up" | - | - |
+| Background tasks | End with the process; not restored on a resume | The waiter | The waiter; the Stop hook checks it runs | - | The start hook's board line |
 
-Wave 1 depends only on the conversation id, which the board has used since 0.23, and on files that exist today.
-
-## 2.7 Roy's remarks, and where they land
-
-| Remark (12-17) | Reading | Where it lands |
-|---|---|---|
-| Leans on unverified internals | Wave 1 uses only the id; each hook in wave 2 gets a scratch test first | Wave 2 tests |
-| Replaces folder pointers by session binding | The folder keeps deciding; the record only stops a waiter or answers when no pointer is found (form b) | Wave 1, D15 and D11; binding first stays later |
-| Replaces "not listening" by a busy state | The mark stays | Later (D8) |
-| Replaces a topic as one item by topic cards | A topic is one decision item, as 0.26.4 says; side work is sub-cards, which 0.28.0 to 0.32.1 now show and move | D5, reduced to sub-cards across sessions |
-| Replaces the plugin-cache install by a launcher | Auto-update (0.26.5) and the update dot (0.29.0) stay the delivery | Later (D14); the bug that is real today is D23 |
-| Split it: wave 1 now, wave 2 on incidents | Agreed, with two additions to wave 1 (D15 B, D11 B) and one skill fix (D19) | Part 3 |
-| Show it on chip and tab, maybe hover or an info click | Agreed: an info click with a one-line hover; on a one-session board the header chip, since chips and tabs show only with two sessions | Wave 1, D1 |
+Wave 1 depends only on the conversation id and on files that exist today.
 
 # Part 3. Waves
 
-Each wave is one pull request from us, built on Roy's latest main, with its tests. A later wave is built only when an
-incident shows the need, and the incident is written into its pull request.
+Each wave is one pull request from us, built on Roy's latest main, with its tests, CHANGELOG lines and version (P6).
+Roy asked for this split: wave 1 now, later waves only when an incident shows the need; the incident is written into
+the later wave's pull request. Wave 1 adds two steps of ours to his (D15 B, D11 B) and one skill fix (D19).
 
 ## Wave 1: who holds a name, and which board a waiter waits on
 
-| # | Step | From | Decision | Size (code / tests, lines, estimated) |
+| # | Step | From | Decision | Size (code / tests, lines, estimated for a waiter-only record; re-estimated in Stage 2 (analyze)) |
 |---|---|---|---|---|
-| 1 | Session record beside `claude_ids.json` | Roy | D1 | 45 / 50 |
-| 2 | The record on the page: info click, one-line hover, a mark for two abnormal states | Roy | D1 | 55 / 40 |
+| 1 | One record per conversation id, fed by the hooks (with the folder's session name) and the waiter, beside `claude_ids.json` | Roy | D1 | 45 / 50 |
+| 2 | The record on the page and in `doctor`: info click, one-line hover, a mark for two abnormal states | Roy | D1 | 55 / 40 |
 | 3 | The waiter's first line names the board, flushed | Roy | D15 | 12 / 25 |
 | 4 | Tests: 12-16 13:32 reproduced, mixed versions both ways | Roy | D20 | 0 / 60 |
 | 5 | The check: a waiter ends when its conversation is recorded on another board and never on this one | us | D15 B | 30 / 50 |
 | 6 | No pointer: use the one board the conversation is recorded on | us (Roy's wave 2 step 4) | D11 B | 10 / 30 |
 | 7 | Skill: a refusal is not retried | us | D19 | 8 skill lines |
+| 8 | Sessions list (`board.py sessions` and a Sessions panel) and "Move to session" on the card | us, proposed | D24 B, D3 | 40 / 40 |
 
-Roy's steps alone are about 110 lines of code and 175 of tests; all seven about 150 and 255. Steps 5 and 6 read two
-kinds of file that exist today (each board's `claude_ids.json` and the boards registry) and add no file and no
-command. If Roy keeps wave 1 to his steps, 5 and 6 go together as the first step of wave 2, and the wave 1 test does
-not present the wrong-pointer case as fixed.
+Roy's steps alone are about 110 lines of code and 175 of tests; steps 1 to 7 about 150 and 255; with step 8 about
+190 and 295. These sizes are estimated for a waiter-only record; re-estimated in Stage 2 (analyze). Steps 5, 6 and 8 read files that exist today (each board's records and `claude_ids.json`, and the boards
+registry) and add one command, `board.py sessions`. If Roy keeps wave 1 to his steps, 5 and 6 go together as the
+first step of wave 2, and the wave 1 test does not present the wrong-pointer case as fixed. Step 8 is in wave 1 only
+if D24 is ruled B or C.
 
-What wave 1 does not do: send a command to any board other than the folder's, add hooks, or touch install and
-versions. Its code reads the conversation id through Roy's adapter (`agent.current().session_id()`) and leaves
-incoming team cards out, as `owns()` does.
+What wave 1 does not do: send a command to any board other than the folder's, add a hook (step 1 adds the session
+name to the sighting the existing hooks already send), or touch install and versions. Its code reads the
+conversation id through the adapter (`agent.current().session_id()`) and leaves incoming team cards out, as `owns()`
+does.
 
 ## Wave 2: only if incidents still need it
 
@@ -291,12 +318,12 @@ In this order; each after its scratch test where one is named.
 | Step | Incident that brings it | What it does | Decision |
 |---|---|---|---|
 | 2a. Stop hook finds its board through the record | A conversation working from a sibling worktree whose turns never reach the board | Posts when its `session_id` holds a name on the board; one change in `board_folder_of` | D21 |
-| 2b. Stop hook checks a waiter runs | `/reload-plugins` or a restart ends a waiter, again | At turn end, no `board.py wait` among the background tasks: tell the conversation to start one | D22 |
-| 2c. Resume line | A resumed conversation deaf until asked, again | The existing `SessionStart` hook also gives the board line after a resume or a compaction | D10 |
+| 2b. Stop hook checks a waiter runs | `/reload-plugins` or a restart ends a waiter, again | At turn end on Claude Code, no `board.py wait` among the background tasks: tell the conversation to start one | D22 |
+| 2c. Board line at start | A resumed conversation deaf until asked, again | `board_hooks.py` `start()` gives a Claude Code conversation its board line after a resume or a compaction, beside the Codex path | D10 |
 | 2d. The installed version's server | A server back on an old version after an update (today the update dot shows it) | A waiter restarts the installed version's server, not its own | D23 |
 | 2e. `closedAt` on the record | A closed tab coming back after 600 s or a server restart | The record keeps the close | D10 |
 | 2f. Move cards when closing a tab | Cards brought back by hand after a close | The close dialog offers "Move its open cards to <session>" | D3 |
-| 2g. Missing-hook mark | A conversation whose turns never reach the board, again | Marks a session whose waiter runs with no hook report | D9 |
+| 2g. Missing-hook mark | A conversation whose turns never reach the board, again | Shows `doctor`'s "not seen for this session" per session on the page | D9 |
 
 ## Later: each comes back with the incident it fixes
 
@@ -309,35 +336,36 @@ In this order; each after its scratch test where one is named.
 | Instances for test boards | Testing a river-board change disturbs the live board | D16, D18 |
 | Sub-cards across sessions | A sub-card owned by another session than its parent, whose replies wake the wrong waiter | D5 |
 | Listening during a turn | Replies waiting long on a busy session | D8 |
-| Move to session and fork from the card, Sessions tab | A card to hand to another conversation | D3, D4 |
+| Fork from the card | A card to hand to another conversation | D4 |
 
 # Part 4. Decisions
 
-| Id | Decision | Recommended | Wave | Roy | Status |
-|---|---|---|---|---|---|
-| D1 | The session record | A: beside `claude_ids.json`, info click | 1 | wave 1 | open: keep `claude_ids.json`? |
-| D15 | A waiter on a board that is not its conversation's | B: the check | 1 | first line only | open |
-| D11 | No board found from the folder | B: the one recorded board | 1 with D15 B, else 2 | wave 2 | open |
-| D19 | The skill and a waiter's refusal | A: not retried | 1 | - | open |
-| D20 | The incident the wave 1 test reproduces | A: 12-16 13:32 | 1 | "one of the six" | open |
-| D21 | The Stop hook outside the board's folder | A: through the record | 2 | - | proposed |
-| D22 | A conversation that believes it listens | A: the Stop hook checks | 2 | - | proposed, after a test |
-| D10 | Reconnecting after a restart | A: resume hook | 2 | wave 2 | ruled A, after a test |
-| D23 | Which version a restarted server runs | A: the installed one | 2 | - | proposed |
-| D3 | Moving a card to another session | A: from the tab close first | 2, later | wave 2 | proposed |
-| D9 | A conversation without the plugin's hook | detect it | 2 | - | ruled |
-| D2 | One conversation, several names | B: refuse | later | - | ruled B |
-| D7 | `/board` with no name | A: ask at once | later | - | proposed |
-| D4 | Forking a card's work | A: the command on the card | later | not now | proposed |
-| D5 | Sub-cards | A: across sessions only; the rest is built (0.28.0 to 0.32.1) | later | not now | proposed, reduced |
-| D6 | Folder and memory | A: the board does not copy memory | - | - | proposed |
-| D8 | A busy session and new replies | C | later | not now | ruled C |
-| D12 | Machine registry | not needed for waves 1 and 2 | later | not now | proposed |
-| D13 | One server per board | A: as today | - | - | proposed |
-| D14 | New versions in running conversations | A: launcher on top of today's auto-update and update dot | later | not now | proposed |
-| D16 | Several boards: live and test | A: instances | later | not now | proposed |
-| D17 | Where a board lives | A: only in a project folder | later | - | proposed |
-| D18 | Instances | A, naming form a | later | not now | ruled form a |
+| Id | Decision | Objective | Recommended | Wave | Roy | Status |
+|---|---|---|---|---|---|---|
+| D1 | The session record | O2 | A: one record per conversation id, beside `claude_ids.json`, info click | 1 | wave 1 | open: keep `claude_ids.json`? |
+| D15 | A waiter on a board that is not its conversation's | O1 | B: the check | 1 | first line only | open |
+| D11 | No board found from the folder | O1 | B: the one recorded board | 1 with D15 B, else 2 | wave 2 | open |
+| D19 | The skill and a waiter's refusal | O1 | A: not retried | 1 | - | open |
+| D20 | The incident the wave 1 test reproduces | O1 | A: 12-16 13:32 | 1 | "one of the six" | open |
+| D24 | Relaunching conversations after a restart | O3 | B: sessions list and Move to session | 1 | - | proposed, open |
+| D21 | The Stop hook outside the board's folder | O1 | A: through the record | 2 | - | proposed |
+| D22 | A conversation that believes it listens | O2 | A: the Stop hook checks | 2 | - | proposed, after a test |
+| D10 | Reconnecting after a restart | O3 | A: board line in the start hook | 2 | wave 2 | ruled A, after a test |
+| D23 | Which version a restarted server runs | O5 | A: the installed one | 2 | - | proposed |
+| D3 | Moving a card to another session | O4 | A: "Move to session" on the card, then from the tab close | 1 with D24 B, else 2 | wave 2 | proposed |
+| D9 | A conversation without the plugin's hook | O2 | show `doctor`'s finding on the page | 2 | - | ruled: detect it |
+| D2 | One conversation, several names | O2 | B: refuse | later | - | ruled B |
+| D7 | `/board` with no name | O2 | A: ask at once | later | - | proposed |
+| D4 | Forking a card's work | O4 | A: the command on the card | later | not now | proposed |
+| D5 | Sub-cards | O4 | A: across sessions only; the rest is built | later | not now | proposed, reduced |
+| D6 | Folder and memory | - | A: the board does not copy memory | - | - | proposed |
+| D8 | A busy session and new replies | - | C | later | not now | ruled C |
+| D12 | Machine registry | O3 | not needed for waves 1 and 2 | later | not now | proposed |
+| D13 | One server per board | - | A: as today | - | - | proposed |
+| D14 | New versions in running conversations | O5 | A: launcher on top of auto-update and the update dot | later | not now | proposed |
+| D16 | Several boards: live and test | O6 | A: instances | later | not now | proposed |
+| D17 | Where a board lives | O1 | A: only in a project folder | later | - | proposed |
+| D18 | Instances | O6 | A, naming form a | later | not now | ruled form a |
 
 Rulings from the person on 12-17 for the later waves: Q1 B (`/clear` marks the session ended), Q2 B (refuse a
 second name), Q3 A (accept a name whose holder is not listening, and show it), Q4 C (a new version applies
@@ -348,38 +376,56 @@ for changes to hooks, the command file or `plugin.json`).
 
 ### D1. The session record
 
-**Question.** How does anyone see which conversation is behind a session name?
+**Question.** How does anyone see which conversation is behind a session name, for both agents?
 
 **Situation.** 12-16 13:32: the start message for `river-board-mgmt` went into conversation d159aa24, which already
 held `genai-ingest`. For a quarter of an hour two names led to one conversation, and the conversation opened for W8
-and W9 held none. The page showed nothing; it was found when the person asked.
+and W9 held none. The page showed nothing; it was found when the person asked. Today the same would show only in
+`doctor`'s per-conversation lines, and only for Claude Code: a Codex conversation runs no waiter, so
+`claude_ids.json` never names it (`board_server.py:657`).
 
 <!-- FIG:names -->
 
-**Where it runs.** The server writes the record when a waiter connects and leaves; the page shows it.
+**Where it runs.** The server writes the record from what the hooks and the waiter send; the page and `doctor` show
+it.
 
-**What changes.** A record per name, in a file beside the board's data, written whole by the server under its lock
-like `claude_ids.json`: conversation id (checked against `^[A-Za-z0-9-]{1,100}$`, since it is shown in a command to
-copy), the folder the waiter was started in, the last connect and the last leave, the previous id and when it
-changed. It reaches the page in the `listening` event, which already goes to every page when a waiter connects or
-leaves; snapshots and the read-only copy read collections, so the record stays out of both.
+**What changes.** One record per conversation id, in a file beside the board's data, written whole by the server
+under its lock like `claude_ids.json`. It grows out of `hooks_seen.json` (`board_doctor.py:71`): agent, last start,
+prompt and stop. Added:
+
+- The session name. The hooks send the folder's session name with each sighting; `server_of` already has it
+  (`board_hooks.py:80`, from the pointer through `board_folder`, `board.py:322`). A Codex conversation works under
+  that name. A Claude Code conversation can work as another name ("work on the board as X"), which only its waiter
+  carries; when a waiter connects, its name is the record's name and wins over the folder's name.
+- Open question: a Codex conversation has no waiter, so a second Codex session in the same folder ("work on the
+  board as <name>") would be recorded under the folder's session name. How such a session gets its own name is not
+  decided.
+- The folder the hook or waiter ran in; the waiter's last connect and leave; for the name, the previous conversation
+  id and when it changed.
+- The conversation id is checked against `^[A-Za-z0-9-]{1,100}$`, because it is shown in a command to copy.
+
+It reaches the page in the `listening` event, which already goes to every page when a waiter connects or leaves, and
+`doctor`'s `session_report` (`board_doctor.py:193`) reads names from it instead of from `claude_ids.json` alone, so
+Codex conversations are named there too. Snapshots and the read-only copy read collections, so the record stays out
+of both.
 
 On the page: the header's listening chip, which every board has, carries the home session's record; on a board with
-two or more sessions, each owner chip and tab carries its own. A one-line hover ("d159aa24 · listening since 13:32 ·
-started in indigo-platform") and an info click that opens the detail with `claude --resume <id>` to copy. Two states
-show without hovering, as a mark like "not listening": one conversation holds two names, and the conversation
-behind a name changed while the previous one was seen minutes before.
+two or more sessions, each owner chip and tab carries its own. A one-line hover ("d159aa24 · Claude Code · listening
+since 13:32 · started in indigo-platform"; for Codex "hooks seen 14:02") and an info click that opens the detail with
+the resume command to copy. Two states show without hovering, as a mark like "not listening": one conversation holds
+two names, and the conversation behind a name changed while the previous one was seen minutes before.
 
 <!-- FIG:mock -->
 
 **Options.**
 
-- **A. Record beside `claude_ids.json`.** About 100 lines of code and 90 of tests. An older server that comes back
+- **A. Record beside `claude_ids.json`.** About 100 lines of code and 90 of tests (estimated for a waiter-only record; re-estimated in Stage 2 (analyze)). An older server that comes back
   (a waiter restarts the server from its own version, case R) still reads and writes `claude_ids.json`, and the
   meters keep reading it.
 - B. Record in place of `claude_ids.json`. About 8 lines fewer. Each time an old server comes back it starts with no
   ids and the record goes stale without anyone seeing it.
-- C. The conversation id becomes the identity and the name a label. Every `owner` changes. Not recommended.
+- C. The conversation id replaces the name as a card's owner, and the name becomes a label. Every `owner` changes,
+  and the hub's rule that sessions stay local (P5) would need a second look. Not recommended.
 
 **Recommendation.** A, with the info click as the way in and the hover as a summary. Remove `claude_ids.json` in a
 later release, after D23.
@@ -394,16 +440,18 @@ later release, after D23.
 
 **Situation.** Case W, run on throwaway boards: board Outer in `proj`, board Inner in `proj/sub`. Conversation
 `alpha` listened on Outer, its waiter ended, and it was started again from `proj/sub/deeper`. The waiter connected
-to Inner, printed nothing and kept running; Outer showed nobody listening. In real use: a `.claude/board.json`
-tracked by git, so every `git worktree add` copies it and a waiter there makes an empty board; a board in a
-workspace root, which every folder below it without a nearer pointer reaches; or Roy's case, if his subfolder held a
-pointer.
+to Inner, printed nothing and kept running; Outer showed nobody listening. On 0.34.0 the lookup is the same
+(`board.py:1771`), and `doctor` run from `proj/sub/deeper` reports Inner as fine. In real use: a `.claude/board.json`
+tracked by git, so every `git worktree add` copies it and a waiter there makes an empty board; a board in a workspace
+root, which every folder below it without a nearer pointer reaches; or Roy's case, if his subfolder held a pointer.
 
-**Where it runs.** `board.py wait`, before its first connect, only when no `--project` is given.
+**Where it runs.** `board.py wait`, before its first connect, only when no `--project` is given. Claude Code only: a
+Codex conversation runs no waiter (P2).
 
 **What changes.** One function reads the boards registry and, for each board whose folder still has a pointer, its
-`claude_ids.json`, and returns the boards where this conversation's id is recorded. No server is started and no
-request made. The check runs before the connect, because the connect itself records the id on the wrong board.
+records and `claude_ids.json`, and returns the boards where this conversation's id is recorded. No server is started
+and no request made. The check runs before the connect, because the connect itself records the id on the wrong
+board.
 
 **Options.**
 
@@ -420,15 +468,15 @@ request made. The check runs before the connect, because the connect itself reco
   with `RIVER_BOARD_HOME` forgotten goes to the live board without a word.
 
 **Limits of B.** A conversation's very first waiter is in no record, so a first wrong board is not caught; the first
-line and the "not listening" mark remain there. After one connect to a wrong board (before this change, or through
-`--project`) the conversation is recorded on both and is not checked between them.
+line and the "not listening" mark remain there. After one connect to a wrong board (through `--project`, or before
+this change) the conversation is recorded on both and is not checked between them.
 
 **Recommendation.** B in wave 1, with A's first line kept as information ("listening here since 12-16 13:32", or
 "first time on this board"), not "n open cards of yours": a just-joined session has no card yet, and a waiter under
 the home name counts every unowned card as its own.
 
-**Roy.** Wave 1 = the first line; "binding by session in place of pointers: not now". B is not binding: the folder
-still decides, and the record can only stop a waiter.
+**Roy.** Wave 1 = the first line. On replacing folder pointers by session binding: not now. B is not binding: the
+folder still decides, and the record can only stop a waiter (2.6, form b).
 
 **Ruling.**
 
@@ -438,8 +486,8 @@ still decides, and the record can only stop a waiter.
 
 **Situation.** 12-17 09:50: `llm-evalutors` started its waiter from
 `indigo-worktrees/evaluator-try/indigo-core/packages/evaluation/src/indigo/evaluation`, a sibling of
-`indigo-platform`. 0.24.1 made an empty board there; 0.26.2 and later end with exit 1 "No board here" (case S), and the
-skill's rule then starts it again in the same folder.
+`indigo-platform`. The 0.24.1 code it ran made an empty board there. Today's code ends with exit 1 "No board here"
+(`board_project`, `board.py:1787`; case S), and the skill's rule then starts it again in the same folder.
 
 **Where it runs.** `board.py`, where it looks for the pointer (`board_project`), for every command.
 
@@ -449,12 +497,12 @@ this conversation is llm-evalutors". Several: exit with the list and ask for `--
 
 **Options.**
 
-- A. As today (since 0.26.2): refuse. The conversation must `cd` or pass `--project`.
+- A. As today: refuse. The conversation must `cd` or pass `--project`.
 - **B. The one recorded board.** About 10 lines on D15's function, 30 of tests. "Exactly one" rather than "the newest":
   it needs no time field and never guesses between two boards.
 - C. Binding first (as D15 C).
 
-**Recommendation.** B, in wave 1 when D15 B is in, since it shares its function; otherwise in wave 2 with D15 B as
+**Recommendation.** B, in wave 1 when D15 B is in, as it shares its function; otherwise in wave 2 with D15 B as
 one step. If only one of the two goes in, take D15 B: case S already fails loudly.
 
 **Roy.** Wave 2, step 4: "a session in a sibling worktree finds its board through the record, when no pointer".
@@ -466,19 +514,19 @@ one step. If only one of the two goes in, take D15 B: case S already fails loudl
 **Question.** What does the conversation do when its waiter refuses?
 
 **Situation.** "Wake-up" in `SKILL.md` says: "If it ends with any other error, say so once in the chat and start it
-again". Since 0.26.2 the 12-17 waiter ends with exit 1 "No board here"; the rule starts it again in the same folder,
-which fails the same way.
+again" (`SKILL.md:159`). The 12-17 waiter, on today's code, ends with exit 1 "No board here"; the rule starts it
+again in the same folder, which fails the same way.
 
-**Where it runs.** The skill text, in "Wake-up".
+**Where it runs.** The skill text, in "Wake-up". Claude Code only; the Codex skill starts no waiter.
 
 **What changes.** "No board here" (exit 1) and exit 5 (D15) are not retried: run the command the waiter printed, or
-`cd` to the board's folder, and say so in the chat. In "Wake-up", since after a compaction only the first part of the
-74 KB skill is kept, and "Wake-up" is in it.
+`cd` to the board's folder, and say so in the chat. In "Wake-up", because after a compaction only the first part of
+the 83 KB skill is kept, and "Wake-up" is in it.
 
 **Options.** **A. Add the rule** (about 8 lines). B. Leave it: a refusal is retried until someone notices.
 
-**Recommendation.** A, in wave 1, with or without D15 B: 0.26.2 introduced the refusal and nothing tells the
-conversation what to do with it.
+**Recommendation.** A, in wave 1, with or without D15 B: the waiter refuses, and nothing tells the conversation what
+to do with the refusal.
 
 **Ruling.**
 
@@ -486,29 +534,62 @@ conversation what to do with it.
 
 **Question.** Roy asks for "a test that reproduces one of your six incidents and passes with the change". Which one?
 
-**Situation.** The earlier draft picked Roy's subfolder case and asserted the printed first line. That test passes
-while the reply still goes unread, and Roy's case is not one of the six and its mechanism is not known.
+**Situation.** Roy's subfolder case asserted on the printed first line would pass while the reply still goes
+unread; Roy's case is not one of the six, and its mechanism is not known.
 
 **Options.**
 
-- **A. 12-16 13:32 (two names, one conversation).** Two waiters connect with one id under two names: the record of
-  each names the other and the page marks both (a page test under node). Fails on 0.32.1, passes after. With D15 B and
-  D11 B also: the W case ends with exit 5 and connects to nothing; the 12-17 case (a write from the board's folder,
-  then `wait` from a sibling folder with no pointer) reaches the board. Each asserts where the waiter ends up.
+- **A. 12-16 13:32 (two names, one conversation).** Two waiters connect with one id under two names: the record
+  names both and the page marks both (a page test under node). Fails on 0.34.0, passes after. With D15 B and D11 B
+  also: the W case ends with exit 5 and connects to nothing; the 12-17 case (a write from the board's folder, then
+  `wait` from a sibling folder with no pointer) reaches the board. Each asserts where the waiter ends up.
 - B. The nearer-pointer case, asserted on the printed line.
 
-Both with mixed versions: a 0.32.1 `board.py` against the new server gives a record without the folder; the new
-`board.py` against a 0.32.1 server waits as before, and D15 and D11 still work from `claude_ids.json`. The first-line
-test reads the output while the waiter still runs (the line must be flushed).
+Both with mixed versions: a 0.34.0 `board.py` against the new server gives a record without the waiter's folder; the
+new `board.py` against a 0.34.0 server waits as before, and D15 and D11 still work from `claude_ids.json`. The
+first-line test reads the output while the waiter still runs (the line must be flushed).
 
 **Recommendation.** A.
 
 **Ruling.**
 
+### D24. Relaunching conversations after a restart
+
+**Question.** After a shutdown every conversation is closed. What does wave 1 give the person to bring the sessions
+back?
+
+**Situation.** 12-20: the person asked how to relaunch the conversations from the board after shutting the computer
+down, in the terminal or in VS Code. Today it is done by hand (1.2): the last id
+per name from `claude_ids.json`; `claude --resume <id>` in the board's folder, or the VS Code panel's past
+conversations opened in that folder; then "/river-board:board, work on the board as <name>". A resumed conversation
+stays deaf until that message. A card is linked to a session only by its `owner`. `doctor` lists conversations with
+their sightings but no resume command.
+
+**Where it runs.** `board.py sessions` and a Sessions panel on the page, both reading the records (D1); the resume
+command comes from the adapter (P1).
+
+**Options.**
+
+| | A: wave 1 as planned | **B: wave 1 + a relaunch list + Move to session** | C: also the board line at start now |
+|---|---|---|---|
+| After a reboot you see | each session's chip: info click with `claude --resume <id>` | the same, plus `board.py sessions` and a Sessions panel: one line per name with folder, last conversation and the resume command | as B |
+| Linking a card to a session | by asking a session to write `owner` | "Move to session" on the card (D3) | as B |
+| A resumed conversation reconnects | at your first message | at your first message | on its own if the hook test shows a resume can wake it (D10) |
+| Size | wave 1 as costed | wave 1 + about 40 / 40 lines | B + a scratch test + about 30 lines; touches hooks, which Roy wanted after wave 1 |
+| Risk | none new | none new: reads files that exist | hook behaviour not yet verified |
+
+Not in any option: the board starting or resuming a conversation itself; neither agent offers another process a way
+to. A VS Code link that opens a given conversation is not verified; it would be checked first if a button is wanted.
+The Codex resume command is not checked.
+
+**Recommendation.** B. D3 moves from wave 2 into wave 1 with it.
+
+**Ruling.**
+
 ### Question for Roy
 
-Did the subfolder hold a `.claude/board.json` before his waiter started there, and which version ran? No: 0.26.2
-fixed his case (case S), and the incident row says so. Yes: it is a case W incident, and D15 B is its fix.
+Did the subfolder hold a `.claude/board.json` before his waiter started there, and which version ran? No: today's
+refusal covers his case (case S), and the incident row says so. Yes: it is a case W incident, and D15 B is its fix.
 
 ## Wave 2 decisions
 
@@ -517,73 +598,75 @@ fixed his case (case S), and the incident row says so. Yes: it is a case W incid
 **Question.** How do turns reach the board from a conversation started outside the board's folder?
 
 **Situation.** A conversation started in a sibling worktree works on its card through `board.py --project`, and the
-card's turns stay empty: the Stop hook looks for a pointer only in `CLAUDE_PROJECT_DIR`, on purpose, so that
-conversations below a board that are not on it do not feed it.
+card's turns stay empty: the hooks look for a pointer only in their start folder (`board_folder_of`,
+`board_hooks.py:68`), on purpose, so that conversations below a board that are not on it do not feed it.
 
-**What changes.** The hook has `session_id`: post when that id holds a name on a board, found with D15's function.
-That lets in exactly the conversations that are on the board. Since 0.30.0 the hook gets its id and folder from the
-adapter (`hook_session`) and finds its board in one function (`board_folder_of`), which is the one place to change.
-About 10 lines.
+**What changes.** The hook has the conversation id (`hook_session`, `agent_claude.py:207`): post when that id holds a
+name on a board, found with D15's function. That lets in exactly the conversations that are on the board.
+`board_folder_of` is the one place to change. About 10 lines.
 
 **Recommendation.** A, in wave 2, before D9: without it, D9 marks every such conversation as missing its hook.
 
 ### D22. A conversation that believes it listens
 
-**Question.** How does a conversation learn that its waiter is gone?
+**Question.** How does a Claude Code conversation learn that its waiter is gone?
 
 **Situation.** 12-16: `/reload-plugins` ended `river-board-mgmt`'s waiter; a VS Code restart ended every waiter.
-Every update now asks the person to type `/reload-plugins` in each session (the update dot). Three of the seven incidents are a waiter that
-ended while the conversation went on.
+Every update asks the person to type `/reload-plugins` in each session (the update dot). Three of the seven incidents
+are a waiter that ended while the conversation went on. A Codex conversation has no waiter to lose.
 
-**What changes.** The Stop hook already runs at every turn end, and its input lists the conversation's background
-tasks. For a conversation the record knows, no `board.py wait` among them: tell it to start one. The adapter reads
-the hook input, and a saved Stop hook input exists for tests (`tests/fixtures/claude/stop_hook.json`). About 25
-lines.
+**What changes.** The Stop hook already runs at every turn end (`stop`, `board_hooks.py:195`), and its input lists
+the conversation's background tasks. For a Claude Code conversation the record knows, no `board.py wait` among them:
+tell it to start one. The adapter reads the hook input, and a saved Stop hook input exists for tests
+(`tests/fixtures/claude/stop_hook.json`). About 25 lines.
 
 **Options.** **A. The Stop hook checks.** First, in a scratch project: what `background_tasks` holds for a waiter, and
-that honouring `stop_hook_active` prevents a loop. B. Only the resume hook (D10).
+that honouring `stop_hook_active` prevents a loop. B. Only the board line at start (D10).
 
 **Recommendation.** A, after the test. It covers more incidents than D10, with the hook that exists.
 
 ### D10. Reconnecting after a restart (ruled A)
 
-A `SessionStart` hook for `resume` and `compact` gives the conversation its board line: board, session, how to start
-the waiter, its exit codes. The plugin has a `SessionStart` hook since 0.27.0, for the meters; the board line goes into
-that entry, with `source` checked. First a test in a scratch project: that `source: resume` arrives, and whether
-`asyncRewake` exiting 2 wakes a resumed conversation that has no message. Without the wake it gives a line the
-conversation reads at its next turn, which is also when D22 would act; then D10 can move to later. A session whose
-tab was closed does not rejoin: `closedAt` on its record, not a 600-second mark in memory. Since 0.33.0 the plugin's
-`SessionStart` has a second entry, `board_hooks.py start --agent claude`, which records the conversation id with the
-server and, for Codex only, returns the board status and waiting replies; the board line for Claude Code goes into the
-same `start()`.
+The Claude Code start hook gives a resumed or compacted conversation its board line: board, session, how to start the
+waiter, its exit codes. It goes into `start()` of `board_hooks.py` (`board_hooks.py:166`), beside the Codex path that
+already returns the board's status and waiting replies; for Claude Code `start()` returns nothing after the sighting
+today (`board_hooks.py:178`). `source` is checked, so a fresh start is left alone. First a test in a scratch project:
+that `source: resume` arrives, and whether `asyncRewake` exiting 2 wakes a resumed conversation that has no message,
+or the output only adds context it reads at its next turn. Without the wake, the line is read at the next turn, which is also when D22 acts;
+then D10 can move to later. A session whose tab was closed does not rejoin: `closedAt` on its record, not a
+600-second mark in memory. Roy asked that hooks are relied on only after such a test.
 
 ### D23. Which version a restarted server runs
 
 **Situation.** Case R, run on throwaway boards: the server ended while a waiter was connected; within seconds the
 waiter started it again, from the folder of its own code. A waiter lives as long as its conversation, so after an
 update the board's server can come back on the version of the oldest conversation still listening, until a command
-from a current conversation replaces it.
+from a current conversation replaces it. The update dot shows this case to the person ("installed X, the server runs
+Y").
 
 **What changes.** The waiter starts the installed version's server, which the server already finds
-(`installed_version`, 0.26.5). About 20 lines. Before any wave that changes a stored file. Since 0.29.0 the update dot
-shows this case to the person ("installed X, the server runs Y"); this step prevents it.
+(`installed_version`, `board_server.py:386`). About 20 lines. Before any wave that changes a stored file. This step
+prevents the case the dot shows.
 
 **Recommendation.** A, in wave 2.
 
 ### D3. Moving a card
 
-Move under (0.31.0) changes a card's number and parent, not its owner; this action is named "Move to session" so the
-two are not confused.
+Move under changes a card's number and parent, not its owner; this action is named "Move to session" so the two are
+not confused. `owner` stays local (P5), so a move never reaches the hub.
 
 - **A.** "Move to session" on the card writes an answered item of kind `moved`, so the new owner's waiter wakes for it
-  (a waiter wakes on an unread reply of a card it owns; a moved card with nothing unread wakes nobody). The tab close
-  offers the same for its open cards: wave 2, when its incident comes; archiving is reversible today.
+  (a waiter wakes on an unread reply of a card it owns; a moved card with nothing unread wakes nobody); a Codex owner
+  gets it from its next hook. The tab close offers the same for its open cards: wave 2, when its incident comes;
+  archiving is reversible today. The card action goes into wave 1 if D24 is ruled B.
 - B. A two-step move with a handoff from the old owner. Stalls when the old owner is not running.
 
 ### D9. A conversation without the plugin's hook (ruled: detect it)
 
-Every hook run reports `{event, version, at}` for its conversation. A session whose waiter connected with no hook
-report is marked "no river-board hook: type /reload-plugins, or restart". Last in wave 2, after D21.
+`doctor` already detects it: a conversation whose start or stop hook was not seen gets "not seen for this session"
+and the fix ("type /reload-plugins" for a Claude Code session already running at install or update)
+(`seen_line`, `board_doctor.py:119`; `hook_fix`, `board_doctor.py:110`). What is left is showing that finding per
+session on the page, as a mark on the record beside "not listening". Last in wave 2, after D21.
 
 ## Later decisions
 
@@ -603,32 +686,35 @@ automatically.
 ### D4. Forking a card's work
 
 **A.** The card shows `claude --resume <id> --fork-session -n <name>` and a first message with the board folder and
-the name, since a fork gets a new id. B: document it only.
+the name, because a fork gets a new id. B: document it only.
 
 ### D5. Sub-cards
 
-A topic put to the person is one decision item (0.26.4). Side work under a card is a sub-card. Most of the first
-form of this decision is built since it was written: sub-cards show as chips on their parent (0.28.0), spin-offs are
-numbered under their card (0.27.0), Move under (0.31.0), a plain parent keeps `lastSub` so no label is given twice
-(0.31.0), a family stays together in the list (0.31.1), and ← and → on the grip move a card out and under, keeping
-its old label when it returns (0.32.0, 0.32.1). What remains: a sub-card owned by another session than its parent,
-whose waiter wakes for it and where its chip shows. **A.** Decide it with D3. B: nothing.
+A topic put to the person is one decision item (`topics.md`). Side work under a card is a sub-card. Most of this
+decision is built: sub-cards show as chips on their parent, spin-offs are numbered under their card, Move under, a
+plain parent keeps `lastSub` so no label is given twice, a family stays together in the list, and ← and → on the grip
+move a card out and under, keeping its old label when it returns. What remains: a sub-card owned by another session
+than its parent, whose waiter wakes for it and where its chip shows. **A.** Decide it with D3. B: nothing.
+
+**Roy.** Proposed topic cards in place of a topic as one item: a topic stays one decision item, and side work is
+sub-cards. Sub-cards across sessions: not now.
 
 ### D6. Folder and memory
 
-A conversation's memory is Claude Code's, per folder; the board does not copy it. The record holds the waiter's start
-folder.
+A conversation's memory is the agent's, per folder; the board does not copy it. The record holds the folder the hook
+or waiter ran in.
 
 ### D8. A busy session (ruled C)
 
 The session keeps its turns short and hands long work to an agent, so its waiter is back between turns. Listening
-during a turn needs a test first.
+during a turn needs a test first. Roy proposed a busy state in place of "not listening": the mark stays; a busy state
+is not now.
 
 ### D12. Machine registry
 
-The lookup of D15 and D11 works from each board's own file and the existing boards registry, so waves 1 and 2 need
-no sessions registry; a per-board file also disappears with its board. **A**, later: `sessions/` beside `boards/`,
-only if binding first comes back.
+The lookup of D15 and D11 and the sessions list of D24 work from each board's own records and the existing boards
+registry, so waves 1 and 2 need no machine sessions registry; a per-board file also disappears with its board.
+**A**, later: `sessions/` beside `boards/`, only if binding first comes back.
 
 ### D13. One server per board
 
@@ -636,9 +722,13 @@ only if binding first comes back.
 
 ### D14. New versions in running conversations
 
-**A**, later, on top of today's auto-update and update dot: one launcher per home, outside the cache, finds the code to run from a code record
-that follows the newest installed version unless pinned (`install --from <folder>`: a clone, a rollback, a test).
-Code is told apart by folder, not by version number; a target that fails to import falls back loudly. B: as today.
+**A**, later, on top of auto-update and the update dot: one launcher per home, outside the cache, finds the code to
+run from a code record that follows the newest installed version unless pinned (`install --from <folder>`: a clone, a
+rollback, a test). Code is told apart by folder, not by version number; a target that fails to import falls back
+loudly. B: as today.
+
+**Roy.** Proposed the launcher in place of the plugin-cache install: auto-update and the update dot stay the
+delivery, and the launcher waits for its incident. The bug that is real today is D23.
 
 ### D16. Several boards: live and test
 
@@ -661,10 +751,11 @@ B: `RIVER_BOARD_HOME` only, as today.
 
 | Cost | Wave | Limited by |
 |---|---|---|
-| A record per name beside `claude_ids.json` | 1 | Server-written only; `claude_ids.json` removed after D23 |
+| A record per conversation id beside `claude_ids.json` | 1 | Server-written only; `claude_ids.json` removed after D23 |
 | One read of a few small files per waiter start | 1 | Only `wait` without `--project`; no server started, no request |
 | One refusal the first time a conversation starts a waiter on a second board | 1 | The message gives both commands; with `--project` it is not refused there again |
 | A first wrong board is not caught | 1 | The first line and the "not listening" mark |
+| Sessions list and Move to session | 1 with D24 B | Reads files that exist; one new command |
 | Scratch tests before D22 and D10 | 2 | Fifteen minutes each; the results written into the decision |
 | Launcher, record, pin | later | Built only with its incident |
 
@@ -674,16 +765,18 @@ B: `RIVER_BOARD_HOME` only, as today.
   `tests/test_board.py` (server, waiter, page under node), and a check on throwaway boards in a scratch folder with
   `RIVER_BOARD_HOME` set there.
 - The live board runs from the clone's main; no wave is tried on it before its pull request is merged.
-- Unit baseline on the branch at f63893e (0.33.0 merged): 529 tests, OK, 1 skipped.
+- Unit baseline on the branch at fc1f581 (0.34.0 merged): 590 tests, OK, 1 skipped (271 s).
 
 | Decision | Test that would catch a regression |
 |---|---|
 | D1 | Waiters connect as X with id C, then with id D: the record holds D, the previous id C and since when; snapshot and mirror hold no record; an id outside the pattern is refused |
+| D1 hooks | A start sighting from a Codex hook input names the folder's session; a later Claude Code waiter under another name replaces it for that id |
 | D1 page | Two names with one id: both chips carry the mark |
 | D15 | The W case ends with exit 5, connects to nothing and records nothing on Inner; `--project` to either board passes; a conversation recorded on both passes; no id passes |
 | D11 | The 12-17 case reaches the one recorded board and prints the line; two recorded boards and no pointer lists both |
 | D15 first line | Read while the waiter still runs |
-| Mixed versions | 0.32.1 `board.py` against the new server; the new `board.py` against a 0.32.1 server |
+| D24 | `board.py sessions` lists each name with folder, last conversation and the adapter's resume command; "Move to session" wakes the new owner's waiter |
+| Mixed versions | 0.34.0 `board.py` against the new server; the new `board.py` against a 0.34.0 server |
 | D21, D22, D10, D23 (wave 2) | Each with its saved hook input or its killed server, as named in the decision |
 
 ## Open questions
@@ -692,3 +785,8 @@ B: `RIVER_BOARD_HOME` only, as today.
 2. Does the id survive a compaction? `SessionStart` fires with `compact`; a one-minute check before wave 2.
 3. What does `background_tasks` hold for a waiter, and does `asyncRewake` wake a resumed idle conversation? (D22, D10)
 4. Why did `/reload-plugins` end a waiter on 12-16 and not on 12-17?
+5. What is Codex's command to resume an interactive conversation by id? (D24; `codex exec resume <id>` is the headless
+   one)
+6. Is there a VS Code link that opens a given Claude Code conversation? (D24, if a button is wanted)
+7. A second Codex session in the same folder ("work on the board as <name>") has no waiter to carry its name, so
+   it would be recorded under the folder's session name. How does it get its own name? (D1)

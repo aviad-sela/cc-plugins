@@ -17,7 +17,7 @@
 <text x="398" y="128" font-size="12">no pointer</text>
 <text x="398" y="144" font-size="12">on the way</text>
 <rect x="0" y="232" width="440" height="58" rx="6" fill="none" stroke="currentColor" stroke-width="1.2"/>
-<text x="12" y="256">0.32.1: exit 1, "No board here"</text>
+<text x="12" y="256">today: exit 1, "No board here"</text>
 <text x="12" y="278" font-size="12">Loud. But the skill says: any other error, start it again.</text>
 <text x="0" y="326" font-family="Inter,sans-serif" font-size="13.5">indigo-worktrees is a sibling of indigo-platform, not below it,</text>
 <text x="0" y="344" font-family="Inter,sans-serif" font-size="13.5">so no parent of the shell's folder holds the board.</text>
@@ -35,13 +35,13 @@
 <text x="790" y="140" font-size="12">stops at the</text>
 <text x="790" y="156" font-size="12">nearest pointer</text>
 <rect x="520" y="232" width="460" height="58" rx="6" fill="none" stroke="#c77700" stroke-width="1.6"/>
-<text x="532" y="256">0.32.1: connects to Inner, prints nothing</text>
+<text x="532" y="256">today: connects to Inner, prints nothing</text>
 <text x="532" y="278" font-size="12">Silent. Outer shows nobody listening; replies there wait.</text>
 <text x="520" y="326" font-family="Inter,sans-serif" font-size="13.5">Real forms: a board.json tracked by git and copied into</text>
 <text x="520" y="344" font-family="Inter,sans-serif" font-size="13.5">every worktree; a board in a workspace root; Roy's case, if a pointer.</text>
 </g>
 </svg>
-<figcaption>Both cases were run on throwaway boards with the 0.26.5 code; the lookup is the same in 0.32.1 and 0.33.0. The folder decides the board in both; only case S tells the conversation anything.</figcaption>
+<figcaption>Both cases were run on throwaway boards; the lookup that decides them (<code>find_project</code>, <code>board.py:1771</code>) is the same on 0.34.0. The folder decides the board in both; only case S tells the conversation anything, and <code>doctor</code> run in case W reports Inner as fine.</figcaption>
 </figure>
 <!-- /FIG -->
 
@@ -50,20 +50,22 @@
 <figure>
 <div class="mock">
 <div class="mrow"><span class="mtitle">indigo-platform</span><span class="chip ok"><span class="dot"></span>river-board-mgmt <b>ⓘ</b></span></div>
-<div class="note" style="margin:6px 0 10px">Hover on the chip: <span class="m">46404af5 · listening since 12-17 11:40 · started in indigo-platform</span></div>
+<div class="note" style="margin:6px 0 10px">Hover on the chip: <span class="m">46404af5 · Claude Code · listening since 12-17 11:40 · started in indigo-platform</span></div>
 <div class="dlg">
 <div class="mtitle" style="font-size:15px">Session river-board-mgmt</div>
 <table>
 <tr><td>Conversation</td><td class="m">46404af5…</td></tr>
+<tr><td>Agent</td><td>Claude Code</td></tr>
 <tr><td>Waiter started in</td><td class="m">~/workspace/git/ops/indigo-platform</td></tr>
-<tr><td>Listening</td><td>since 12-17 11:40</td></tr>
+<tr><td>Listening</td><td>waiter, since 12-17 11:40</td></tr>
+<tr><td>Hooks seen</td><td>start 12-17 11:39 · stop 12-17 12:05</td></tr>
 <tr><td>Before</td><td class="m">d159aa24…, until 12-16 13:47</td></tr>
 </table>
 <div class="note" style="margin-top:8px">Open this conversation in a terminal:</div>
 <pre>claude --resume 46404af5-…</pre>
 </div>
 </div>
-<figcaption>Wave 1 on a board with one session: the header's listening chip carries the record. Owner chips and session tabs appear only with two or more sessions.</figcaption>
+<figcaption>Wave 1 on a board with one session: the header's listening chip carries the record. Owner chips and session tabs appear only with two or more sessions. A Codex session's record shows "hooks" in place of a waiter and its own resume command.</figcaption>
 </figure>
 <figure>
 <div class="mock">
