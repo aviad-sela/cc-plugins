@@ -668,7 +668,7 @@ B: `RIVER_BOARD_HOME` only, as today.
   `tests/test_board.py` (server, waiter, page under node), and a check on throwaway boards in a scratch folder with
   `RIVER_BOARD_HOME` set there.
 - The live board runs from the clone's main; no wave is tried on it before its pull request is merged.
-- Unit baseline on the branch at aa8fe38: 311 tests, OK, 1 skipped.
+- Unit baseline on the branch at cd0a36a (0.32.1): 451 tests, OK, 1 skipped.
 
 | Decision | Test that would catch a regression |
 |---|---|

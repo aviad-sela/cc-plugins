@@ -32,5 +32,5 @@ Conversations on a river board lose their connection to it: a waiter that a `/re
 
 | Launcher | Runbook | Parameters |
 |---|---|---|
-| Unit tests | `plugins/river-board/README.md` (files table) | `python3 -m unittest discover -s tests`, run from `plugins/river-board/`; baseline at aa8fe38: 311 tests, OK, 1 skipped (127 s, Python 3.12.7) |
+| Unit tests | `plugins/river-board/README.md` (files table) | `python3 -m unittest discover -s tests`, run from `plugins/river-board/`; baseline at cd0a36a (0.32.1): 451 tests, OK, 1 skipped (192 s, Python 3.12.7) |
 | Test board | none yet; the design's instance naming (D18) defines it | a separate project folder and session names, never the live board in `ops/indigo-platform` |
