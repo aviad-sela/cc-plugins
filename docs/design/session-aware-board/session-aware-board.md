@@ -1,7 +1,8 @@
 # Session-aware river board
 
-Status: design for discussion. Nothing of it is built. Checked against river-board 0.32.1 (Roy's main, 266b53e):
-Roy's releases up to 0.31.0 of 12-17 and our fixes 0.31.1 to 0.32.1 of 12-18. The design began on 0.26.5; section 1.5
+Status: design for discussion. Nothing of it is built. Checked against river-board 0.33.0 (Roy's main, 969d663):
+Roy's releases up to 0.31.0 of 12-17, our fixes 0.31.1 to 0.32.1 of 12-18, and Roy's 0.33.0 of 12-20. Part 1 names
+0.32.1 where it describes behaviour; 0.33.0 leaves that behaviour as it was for Claude Code (section 1.5). The design began on 0.26.5; section 1.5
 lists what changed since and what it means for each decision, and `research/roy-0.27.2-to-0.31.0.md` gives the code
 evidence. Review round 1 (`review/design-review-1.md`) and the wave consultation (`review/consult-waves.md`) are
 folded in; the consultation's run on throwaway boards was repeated by the design session on 2026-12-17 with the same
@@ -112,9 +113,10 @@ What the cases share: a conversation finds its board by the folder its shell hap
 the folder its skill was loaded from, and listens through a background task its own process can lose. All three
 drift, and nothing tells the conversation.
 
-## 1.5 What changed since the design began (0.26.5 to 0.32.1)
+## 1.5 What changed since the design began (0.26.5 to 0.33.0)
 
-Roy released 0.27.0 to 0.31.0 on 12-17; our fixes 0.31.1 to 0.32.1 followed on 12-18. None of them changes how a
+Roy released 0.27.0 to 0.31.0 on 12-17; our fixes 0.31.1 to 0.32.1 followed on 12-18; Roy released 0.33.0 on 12-20.
+None of them changes how a
 command finds its board (`find_project`, `board_project`), the waiter, or `claude_ids.json`, so neither case of 1.3 and
 none of the incidents of 1.4 is fixed by them. They change where wave 1's code goes and shrink some later decisions.
 
@@ -126,6 +128,7 @@ none of the incidents of 1.4 is fixed by them. They change where wave 1's code g
 | 0.30.0 | One adapter for Claude Code (`agent.py`, `agent_claude.py`); the morning digest card | Wave 1 reads the conversation id through the adapter; D21 and D22 change one seam (`board_folder_of`) and read hook input through it |
 | 0.31.0 | Team boards and a hub; teammates' notes as incoming cards; Move under | A card now has one of three owners: a session, nobody (incoming), or the home session after a take; the record and the wave 1 marks leave incoming cards out, as `owns()` does. Move under changes a card's number, not its owner, so D3's action is named "Move to session" |
 | 0.31.1 to 0.32.1 (ours) | A family stays together in the list; `move-out`; ← and → on the grip; a card returning under its old parent gets its old label back | D5 shrinks to sub-cards owned by another session than their parent |
+| 0.33.0 | A Codex CLI adapter that hands replies to its session through hooks (start, prompt, end of turn), no waiter; a second `SessionStart` entry, `board_hooks.py start`, that tells the server each conversation id it sees, kept in `hooks_seen.json` (start, prompt, stop times, the last 50); `board.py doctor` and the Connection check per session; `board.py init`; the claude.ai copy as page data; phone push | D1's record has a second source, by conversation id: when each was last seen. D10's resume line goes into `start()` of `board_hooks.py`, which already returns the board status and waiting replies to a Codex session; whether that text makes a resumed Claude Code conversation act before a message is still the open test. `doctor` reports a session's hooks and waiter but lists no resume command |
 
 # Part 2. The target design
 
@@ -549,7 +552,10 @@ the waiter, its exit codes. The plugin has a `SessionStart` hook since 0.27.0, f
 that entry, with `source` checked. First a test in a scratch project: that `source: resume` arrives, and whether
 `asyncRewake` exiting 2 wakes a resumed conversation that has no message. Without the wake it gives a line the
 conversation reads at its next turn, which is also when D22 would act; then D10 can move to later. A session whose
-tab was closed does not rejoin: `closedAt` on its record, not a 600-second mark in memory.
+tab was closed does not rejoin: `closedAt` on its record, not a 600-second mark in memory. Since 0.33.0 the plugin's
+`SessionStart` has a second entry, `board_hooks.py start --agent claude`, which records the conversation id with the
+server and, for Codex only, returns the board status and waiting replies; the board line for Claude Code goes into the
+same `start()`.
 
 ### D23. Which version a restarted server runs
 
@@ -668,7 +674,7 @@ B: `RIVER_BOARD_HOME` only, as today.
   `tests/test_board.py` (server, waiter, page under node), and a check on throwaway boards in a scratch folder with
   `RIVER_BOARD_HOME` set there.
 - The live board runs from the clone's main; no wave is tried on it before its pull request is merged.
-- Unit baseline on the branch at cd0a36a (0.32.1): 451 tests, OK, 1 skipped.
+- Unit baseline on the branch at f63893e (0.33.0 merged): 529 tests, OK, 1 skipped.
 
 | Decision | Test that would catch a regression |
 |---|---|
