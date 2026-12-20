@@ -1,7 +1,7 @@
 # Session-aware river board
 
 Status: **bootstrapped**
-Branch: `feat/river-board-sessions` (fork `aviad-sela/cc-plugins`, based on Roy's `upstream/main` at 591ddb1, river-board 0.26.5) · Worktree: `cc-plugins-worktrees/session-aware-board` · Target repo: `cc-plugins`
+Branch: `feat/river-board-sessions` (fork `aviad-sela/cc-plugins`, started on Roy's `upstream/main` at 591ddb1, river-board 0.26.5; main merged in up to 266b53e, 0.32.1) · Worktree: `cc-plugins-worktrees/session-aware-board` · Target repo: `cc-plugins`
 Reviewer: a Fable design-review agent (round 1 in `review/design-review-1.md`; a wave consultation pending as `review/consult-waves.md`)
 
 ## What this is
@@ -12,10 +12,10 @@ Conversations on a river board lose their connection to it: a waiter that a `/re
 
 | Path | Stage | What it holds |
 |---|---|---|
-| `session-aware-board.md` | draft | The design note before this effort was set up: Part 1 today (0.26.5), Part 2 target, Part 3 waves, Part 4 decisions D1–D23 (wave 1: D1, D11, D15, D19, D20). Stage 1 takes its facts into `research/`, Stage 2 its design into `analyze/`; it is then removed. |
+| `session-aware-board.md` | draft | The design note before this effort was set up: Part 1 today (0.32.1, with what changed since 0.26.5 in 1.5), Part 2 target, Part 3 waves, Part 4 decisions D1–D23 (wave 1: D1, D11, D15, D19, D20). Stage 1 takes its facts into `research/`, Stage 2 its design into `analyze/`; it is then removed. |
 | `session-aware-board.html` | draft | The explainer page (artifact `5ab0faee-b38f-4b8b-ac0e-b50989c01f67`), built from the note by `python3 page/build.py` in this folder. |
 | `page/` | draft | `build.py`, `style.css` and the figures (`figures-*.html`) the page is built from. |
-| `research/` | 1 | Not started: the 0.26.5 code paths, Claude Code facts the design leans on, the incidents with their evidence. |
+| `research/` | 1 | `roy-0.27.2-to-0.31.0.md`: Roy's releases of 12-17 and their effect on each decision. Stage 1 proper not started: the code paths, Claude Code facts the design leans on, the incidents with their evidence. |
 | `analyze/` | 2 | Not started: use cases, alternatives (D1–D23 as `S-<n>`), spec, seams, examples. |
 | `plan.md` · `progress.md` · `tasks/` | 3 | Not started. |
 | `progress/` | 4 | Validation logs. |

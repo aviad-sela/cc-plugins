@@ -58,7 +58,7 @@
 </g>
 </g>
 </svg>
-<figcaption>The real board, as it runs now. The green box is the one process that writes the data; the dashed box is Claude Code's own folder, which the board only touches through the Stop hook's read of one transcript.</figcaption>
+<figcaption>The real board, as it runs now. The green box is the one process that writes the data; the dashed box is Claude Code's own folder, which the board touches only through its adapter (<code>agent_claude.py</code>): the Stop hook's read of one transcript, and the SessionStart hook's meters setup.</figcaption>
 </figure>
 <!-- /FIG -->
 
