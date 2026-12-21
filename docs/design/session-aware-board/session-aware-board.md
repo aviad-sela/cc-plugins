@@ -211,6 +211,22 @@ What the cases share: a conversation finds its board by the folder its shell hap
 folder its skill was loaded from, and listens through a background task its own process can lose. All three drift,
 and nothing tells the conversation.
 
+## 1.5 On 0.35.3: what still happens
+
+Each case below was run on throwaway boards with the 0.35.3 `board.py` (663b4c1), or read from this machine's
+transcripts.
+
+| Case | On 0.35.3, by a run | Since 12-17, from the transcripts | What wave 1 changes |
+|---|---|---|---|
+| S: no pointer | Exit 1 at once, stderr "No board here or in a parent folder. Open one with /board, or join one.", nothing written | Three refusals, each rerun from `indigo-platform`: 12-17 20:17:57 `llm-evalutors` (b2bb8234), its waiter, shell in `indigo-worktrees/evaluator-try`, restarted 20:17:59; 12-20 08:27:38 `workflow-model` (e30c3bf3), a batch, shell in `indigo-system-tests`, a sibling repo where Claude Code had also moved its primary folder, rerun 08:27:41; 12-20 09:03:19 the home session (fc10a585), a batch after a `cd` into its scratchpad, rerun 09:03:21. No conversation started inside `indigo-worktrees` (its three Claude Code project folders hold 0 transcripts): the shell lands there because sessions `cd` into effort worktrees, and Claude Code keeps a `cd` that lands inside a working directory | D11 B turns the refusal and the retry into a connect with one printed line |
+| Two names, one conversation id | Waiters `alpha` and `beta` with one id both connect to one board and both are listed as listening; `beta`'s waiter prints nothing and keeps running. `claude_ids.json` holds both names with the same id: the server records the second name without refusing (`board_server.py:680`) | - | D20 A's test reproduces it; it passes silently today |
+| W: nearer pointer | The waiter started below an inner board connects to it and starts that board's server; after 3 s it has printed nothing on stdout or stderr and still runs. The outer board shows nobody listening, and both boards' `claude_ids.json` hold `alpha` with the same id | Cannot happen on this machine today: one pointer (`indigo-platform/.claude/board.json`), one registered board, and no ops repo tracks a `board.json` in git | D15 B ends it with exit 5 in place of the silent connect |
+| Missing hook | Hooks are loaded at process start; `doctor` detects a missing one (`board_doctor.py:22`, `:72`), and nothing prevents it | - | Nothing in wave 1 (D9, wave 2) |
+| Waiter lost to `/reload-plugins` or a VS Code restart | Still possible. The page and `doctor` show "not listening"; the conversation starts its waiter again only at its next turn | - | Nothing in wave 1 (D22, D10, wave 2) |
+
+The run used its own `RIVER_BOARD_HOME` and a made-up conversation id. Afterwards no server was alive, the folder
+was removed, and the live registry still held its one entry.
+
 # Part 2. The target design
 
 ## 2.1 Objectives (proposed)
@@ -588,7 +604,8 @@ folder still decides, and the record can only stop a waiter (2.6, form b).
 **Situation.** 12-17 09:50: `llm-evalutors` started its waiter from
 `indigo-worktrees/evaluator-try/indigo-core/packages/evaluation/src/indigo/evaluation`, a sibling of
 `indigo-platform`. The 0.24.1 code it ran made an empty board there. Today's code ends with exit 1 "No board here"
-(`board_project`, `board.py:2218`; case S), and the skill's rule then starts it again in the same folder.
+(`board_project`, `board.py:2218`; case S), and the skill's rule then starts it again in the same folder. On 0.35.3
+case S cost one retry each time it happened after 12-17 (see 1.5).
 
 **Where it runs.** `board.py`, where it looks for the pointer (`board_project`), for every command.
 
