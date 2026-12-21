@@ -388,16 +388,16 @@ the later wave's pull request. Wave 1 adds two steps of ours to his (D15 B, D11 
 
 ## Wave 1: who holds a name, and which board a waiter waits on
 
-| # | Step | From | Decision | Size (code / tests, lines, estimated for a waiter-only record; re-estimated in Stage 2 (analyze)) |
+| # | Step | Proposed by (nothing built yet) | Decision | Size (code / tests, lines, estimated for a waiter-only record; re-estimated in Stage 2 (analyze)) |
 |---|---|---|---|---|
-| 1 | One record per conversation id, fed by the hooks (with the folder's session name) and the waiter, beside `claude_ids.json` | Roy | D1 | 45 / 50 |
-| 2 | The record on the page and in `doctor`: info click, one-line hover, a mark for two abnormal states | Roy | D1 | 55 / 40 |
-| 3 | The waiter's first line names the board, flushed | Roy | D15 | 12 / 25 |
-| 4 | Tests: 12-16 13:32 reproduced, mixed versions both ways | Roy | D20 | 0 / 60 |
+| 1 | One record per conversation id, fed by the hooks (with the folder's session name) and the waiter, beside `claude_ids.json` | Roy (his wave split) | D1 | 45 / 50 |
+| 2 | The record on the page and in `doctor`: info click, one-line hover, a mark for two abnormal states | Roy (his wave split) | D1 | 55 / 40 |
+| 3 | The waiter's first line names the board, flushed | Roy (his wave split) | D15 | 12 / 25 |
+| 4 | Tests: 12-16 13:32 reproduced, mixed versions both ways | Roy (his wave split) | D20 | 0 / 60 |
 | 5 | The check: a waiter ends when its conversation is recorded on another board and never on this one | us | D15 B | 30 / 50 |
-| 6 | No pointer: use the one board the conversation is recorded on | us (Roy's wave 2 step 4) | D11 B | 10 / 30 |
+| 6 | No pointer: use the one board the conversation is recorded on | us (Roy had it as wave 2 step 4) | D11 B | 10 / 30 |
 | 7 | Skill: a refusal is not retried | us | D19 | 8 skill lines |
-| 8 | Sessions list (`board.py sessions` and a Sessions panel, the home session first) and "Move to session" on any card | us, proposed | D24 B, D3 | 40 / 40 |
+| 8 | Sessions list (`board.py sessions` and a Sessions panel, the home session first) and "Move to session" on any card | us | D24 B, D3 | 40 / 40 |
 
 Roy's steps alone are about 110 lines of code and 175 of tests; steps 1 to 7 about 150 and 255; with step 8 about
 190 and 295. These sizes are estimated for a waiter-only record; re-estimated in Stage 2 (analyze). Steps 5, 6 and 8 read files that exist today (each board's records and `claude_ids.json`, and the boards
