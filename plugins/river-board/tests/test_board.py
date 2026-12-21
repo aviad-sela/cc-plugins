@@ -913,7 +913,70 @@ const read = async () => (await (await realFetch(base + "/api/docs/meta/settings
         self.assertEqual(json.loads(self.cli("get", "meta", "settings").stdout)["data"], {"pushNumbersOnly": False, "other": 1})
         page = PAGE.read_text()
         self.assertIn('<label class="check"><input type="checkbox" id="pushNumbersOnly"> Phone push shows card numbers only</label>', page)
-        self.assertIn('if (name === "meta") { tick(); showEcho(); showMirror(); showPushSetting(); }', page)
+        self.assertIn('if (name === "meta") { tick(); showEcho(); showMirror(); showPushSetting(); showPhoneSettings(); }', page)
+
+    def test_page_phone_settings_round_trip(self):
+        """The cog's push kinds, hours of reads and quiet hours write meta/settings and show the stored values."""
+        self.start_server()
+        script = self.NODE_PRELUDE + """
+eval(fs.readFileSync(standInPath, "utf8"));
+const read = async () => (await (await realFetch(base + "/api/docs/meta/settings", { headers: { "X-Board-Token": process.argv[4] } })).json()).data;
+globalThis.fetch = (path, options) => realFetch(base + path, options);
+(async () => {
+  const state = { db: await window.claude.use("db"), meta: [] };
+  const box = (kind) => ({ dataset: { pushKind: kind }, checked: false });
+  const pushKindBoxes = [box("done"), box("results"), box("due")];
+  const pollHoursBox = { value: "" }, quietBox = { checked: false }, quietRow = { hidden: true }, quietFrom = { value: "" }, quietTo = { value: "" };
+  const menuHint = { textContent: "" }, POLL_HOURS = 8, zone = "Asia/Jerusalem";
+  eval(""" + json.dumps("\n".join(page_function(name, PAGE.read_text()) for name in ["settingsDoc", "saveSettings", "showPhoneSettings", "phoneSettingsFields", "phoneSettingChanged"])) + """);
+  showPhoneSettings();
+  const shownFirst = [pushKindBoxes.map(b => b.checked), pollHoursBox.value, quietBox.checked, quietRow.hidden];
+  pushKindBoxes[0].checked = true; await phoneSettingChanged("kinds");
+  pollHoursBox.value = "5"; await phoneSettingChanged("hours");
+  pollHoursBox.value = "30"; await phoneSettingChanged("hours"); const badHours = menuHint.textContent;
+  quietBox.checked = true; quietFrom.value = "23:00"; quietTo.value = "06:30"; await phoneSettingChanged("quiet");
+  const saved = await read();
+  state.meta = [Object.assign({ id: "settings" }, saved)]; showPhoneSettings();
+  const shownAfter = [pushKindBoxes.map(b => b.checked), pollHoursBox.value, quietBox.checked, quietRow.hidden, quietFrom.value, quietTo.value];
+  quietBox.checked = false; await phoneSettingChanged("quiet");
+  console.log(JSON.stringify({ shownFirst, saved, badHours, shownAfter, off: (await read()).quietHours }));
+})();
+"""
+        result = self.run_node(script, self.info["token"])
+        self.assertEqual(result["shownFirst"], [[False, False, False], 8, False, True])
+        self.assertEqual(result["saved"], {"pushKinds": {"asks": True, "done": True, "results": False, "due": False}, "pollHours": 5,
+                                           "quietHours": {"from": "23:00", "to": "06:30", "zone": "Asia/Jerusalem"}})
+        self.assertEqual(result["badHours"], "Write a number of hours from 1 to 24.")
+        self.assertEqual(result["shownAfter"], [[True, False, False], 5, True, False, "23:00", "06:30"])
+        self.assertIsNone(result["off"])
+
+    def test_page_posts_presence_on_touch_visibility_and_reconnect(self):
+        """The page says the board is in use when touched while visible (at most once a minute), no longer when hidden,
+        and the stand-in says it again after its event stream reconnects."""
+        self.start_server()
+        script = self.NODE_PRELUDE + """
+const posts = [];
+globalThis.fetch = (path, options) => { if (path === "/api/presence") posts.push(JSON.parse(options.body).active); return realFetch(base + path, options); };
+globalThis.crypto = globalThis.crypto || require("crypto").webcrypto;
+eval(fs.readFileSync(standInPath, "utf8"));
+globalThis.document = { visibilityState: "visible" };
+eval(""" + json.dumps("let presenceSentAt = 0;\n" + page_function("boardTouched") + "\n" + page_function("boardLeft")) + """);
+(async () => {
+  boardTouched(); boardTouched();
+  await new Promise(done => setTimeout(done, 100));
+  const status = await (await realFetch(base + "/api/ping", { headers: { "X-Board-Token": process.argv[4] } })).json();
+  document.visibilityState = "hidden"; boardLeft(); boardTouched();
+  document.visibilityState = "visible"; boardTouched();
+  sources.last.onopenEvent();
+  await new Promise(done => setTimeout(done, 100));
+  console.log(JSON.stringify({ posts, active: status.active }));
+})();
+"""
+        result = self.run_node(script, self.info["token"])
+        self.assertEqual(result, {"posts": [True, False, True, True], "active": True})
+        page = PAGE.read_text()
+        self.assertIn('for (const type of ["pointerdown", "keydown", "scroll", "wheel"]) addEventListener(type, boardTouched, { capture: true, passive: true });', page)
+        self.assertIn('document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") boardLeft(); });', page)
 
     def test_page_listening_follows_home_and_resets_on_error(self):
         self.start_server()
@@ -2149,6 +2212,43 @@ console.log(JSON.stringify({ noCountdowns, countdowns, again, zoned, removed, ze
             self.assertIn('<button class="iconbtn" id="' + button_id + '" title="' + name + '" aria-label="' + name + '"><svg viewBox="0 0 24 24"', page)
         self.assertIn(".iconbtn svg { width: 16px; height: 16px; }", page)
 
+    def test_page_alert_sound_for_a_team_note_and_a_new_ask(self):
+        page = PAGE.read_text()
+        script = page_function("alertSound", page) + "\n" + page_function("noticeNew", page) + """
+const sets = (items, notes) => ({ items: items && new Set(items), notes: notes && new Set(notes) });
+const ask = { id: "i1", stream: "a" }, noteItem = { id: "note-x", stream: "note-x" };
+const cases = {
+  firstLoad: alertSound(sets(null, null), { open: [ask], notes: ["note-x"] }, true, true),
+  newAskAway: alertSound(sets([], []), { open: [ask], notes: [] }, true, true),
+  newAskInFront: alertSound(sets([], []), { open: [ask], notes: [] }, true, false),
+  newNoteInFront: alertSound(sets([], []), { open: [], notes: ["note-x"] }, true, false),
+  newNoteAndAskAway: alertSound(sets([], []), { open: [ask], notes: ["note-x"] }, true, true),
+  noteItemAway: alertSound(sets([], ["note-x"]), { open: [noteItem], notes: ["note-x"] }, true, true),
+  knownNote: alertSound(sets([], ["note-x"]), { open: [], notes: ["note-x"] }, true, false),
+  alertsOff: alertSound(sets([], []), { open: [ask], notes: ["note-x"] }, false, true),
+};
+// noticeNew as the page calls it: the first streams and items snapshots, then a team note's card and its item, as
+// the server sends one write (cards first), with the tab hidden, then a new ask.
+const alerts = { on: true, known: null, knownNotes: null }, played = [], notified = [];
+const ASK_TONES = "ask", TEAM_TONES = "team";
+const chime = (tones) => played.push(tones), boardTitle = () => "Board";
+globalThis.document = { hidden: true, hasFocus: () => false };
+globalThis.window = { Notification: function (title, options) { notified.push(options.body); } };
+globalThis.Notification = Object.assign(window.Notification, { permission: "granted" });
+const state = { streams: [{ id: "a", state: "you" }], items: [] };
+noticeNew("streams"); noticeNew("items");
+state.streams.push({ id: "note-x", state: "incoming" }); noticeNew("streams");
+state.items.push(Object.assign({ status: "open", askedBy: "team", title: "From Bob" }, noteItem)); noticeNew("items");
+state.items.push(Object.assign({ status: "open", askedBy: "claude", title: "Which way?" }, ask)); noticeNew("items");
+console.log(JSON.stringify({ cases, played, notified }));
+"""
+        result = self.run_page_code(script)
+        self.assertEqual(result["cases"], {"firstLoad": "", "newAskAway": "ask", "newAskInFront": "", "newNoteInFront": "team", "newNoteAndAskAway": "team",
+                                           "noteItemAway": "", "knownNote": "", "alertsOff": ""})
+        # One team chime for the note, none more for its item; the ask chimes. The notifications stay as they were.
+        self.assertEqual(result["played"], ["team", "ask"])
+        self.assertEqual(result["notified"], ["From Bob", "Which way?"])
+
     def test_page_app_badge_shows_the_need_you_count(self):
         script = self.header_script() + """
 top.scrollWidth = top.clientWidth = 1000; title.scrollWidth = title.clientWidth = 200;
@@ -2464,6 +2564,49 @@ console.log(JSON.stringify({
         self.assertEqual(result["tags"], [])
         self.assertIn(".newbox li.resume { list-style: none; margin-left: -18px; border-left: 3px solid var(--accent);", page)
         self.assertIn(".said.resume { background: var(--accent-soft);", page)
+
+    def test_page_counts_claudes_newest_line_as_news(self):
+        """A card read after its updatedAt still shows as unread when Claude wrote a line after the read mark; the
+        person's own lines do not count. Mark read stores the latest of the clock, updatedAt and Claude's newest line."""
+        page = PAGE.read_text()
+        script = self.structure_script() + "\n".join(page_function(name) for name in ["facts", "timed", "updatesFace", "talkFace", "acceptFiles", "pendingFiles", "cardSession"]) + """
+applyZone("UTC");
+document.createTextNode = (text) => String(text);
+FakeNode.prototype.setAttribute = function (k, v) { this[k] = v; };
+FakeNode.prototype.addEventListener = function (name, handler) { (this.on || (this.on = {}))[name] = handler; };
+const drafts = {};
+const render = () => {};
+globalThis.window = globalThis;
+const pinnable = (node) => node;
+const waits = () => false;
+const listening = { sessions: [], home: "home" };
+let fullOn = false;
+const turnOf = () => null, fullTextBox = () => el("div"), cardTurns = () => [];
+const editing = new Set();
+let heldRead = null;
+const clearSendFailure = () => {}, fail = (e) => { throw e; };
+const stored = [];
+const state = { items: [], reads: [{ id: "a", at: "2026-12-08T11:00:00Z" }, { id: "b", at: "2026-12-08T11:00:00Z" }], talk: [
+  { id: "t1", stream: "a", who: "claude", kind: "answer", text: "An answer.", at: "2099-01-01T00:00:00Z" },
+  { id: "t2", stream: "b", who: "you", kind: "note", text: "My note.", at: "2026-12-08T11:30:00Z" },
+  { id: "t3", stream: "b", who: "claude", kind: "update", text: "Read already.", at: "2026-12-08T10:50:00Z" },
+], db: { doc: (path) => ({ set: async (value) => { stored.push([path, value]); } }) } };
+const a = { id: "a", title: "A", state: "idle", updatedAt: "2026-12-08T10:00:00Z" };
+const b = { id: "b", title: "B", state: "idle", updatedAt: "2026-12-08T10:00:00Z" };
+const fa = facts(a), fb = facts(b);
+const row = updatesFace(a, fa).querySelectorAll(".newbox")[0].children.find(c => c.className === "row");
+const button = row.children.find(c => c.tag === "button");
+Promise.resolve(button.on.click()).then(() => console.log(JSON.stringify({
+  a: [fa.unread, fa.newest], b: [fb.unread, fb.newest], stored,
+})));
+"""
+        result = self.run_page_code(script)
+        # "a": its updatedAt is before the read mark, Claude's answer after it.
+        self.assertEqual(result["a"], [True, "2099-01-01T00:00:00Z"])
+        # "b": only the person's own note and an older line of Claude's.
+        self.assertEqual(result["b"], [False, "2026-12-08T10:50:00Z"])
+        # The answer's time is ahead of this test's clock, so the stored mark shows the line was counted.
+        self.assertEqual(result["stored"], [["reads/a", {"at": "2099-01-01T00:00:00Z"}]])
 
     def test_page_layout_choices_are_off_by_default(self):
         page = PAGE.read_text()
@@ -3016,6 +3159,7 @@ const result = {
   wantedFalse: run(Object.assign({}, published, { wanted: false })),
   notHttps: run(Object.assign({}, published, { url: "javascript:alert(1)" })),
   refusedPublish: run({ wanted: true, state: "off", handledWanted: true, error: "no publishing tool in this session" }),
+  failedRead: run(Object.assign({}, published, { pollError: { reason: "the VPN is down", at: "2026-12-09T09:06:00Z" } })),
 };
 mirrorRefused = true; run(published, ["home"]); result.hintWhileHomeListens = nodes.mirrorHint.hidden;
 mirrorRefused = true; run(published, []); result.hintWhileAway = [nodes.mirrorHint.hidden, textOf(nodes.mirrorHint)];
@@ -3024,8 +3168,9 @@ console.log(JSON.stringify(result));
         result = self.run_page_code(script)
         self.assertEqual(result["none"][0], True)
         self.assertEqual(result["publishing"], [False, "mirrorchip", "publishing", "", "", ""])
-        self.assertEqual(result["published"], [False, "mirrorchip published", "published", "Read-only copy on claude.ai, as of 09:05 UTC. Click to open.",
+        self.assertEqual(result["published"], [False, "mirrorchip published", "published", "Board on the phone, as of 09:05 UTC. Click to open.",
                                                "https://claude.ai/artifact/abc", "_blank"])
+        self.assertEqual(result["failedRead"][3], "Board on the phone, as of 09:05 UTC. The last read failed at 09:06: the VPN is down. Click to open.")
         self.assertEqual(result["wantedFalse"][0], True)
         self.assertEqual(result["notHttps"], [False, "mirrorchip", "publishing", "", "", ""])
         self.assertEqual(result["refusedPublish"], [False, "mirrorchip", "not published", "no publishing tool in this session", "", ""])
@@ -3034,8 +3179,9 @@ console.log(JSON.stringify(result));
         page = PAGE.read_text()
         self.assertIn('<h1 id="boardTitle">River Board</h1>\n    <a class="mirrorchip" id="mirrorChip" hidden></a>', page)
         self.assertIn("a.mirrorchip.published { background: var(--bad); color: var(--bg); }", page)
-        self.assertIn('<label class="check"><input type="checkbox" id="mirrorWanted"> Publish a read-only copy to claude.ai</label>', page)
-        self.assertIn("Claude publishes a private page with the open cards and refreshes it after changes. Answers still go through the session.", page)
+        self.assertIn('<label class="check"><input type="checkbox" id="mirrorWanted"> Board on my phone (private claude.ai page)</label>', page)
+        self.assertIn("Clearing the box deletes the page's card text and replies. A reply sent from the phone after that stays on the page until you tick "
+                      "the box again: Claude then takes it as a late note and deletes it.", page)
 
     def test_page_mirror_box_change_says_when_nobody_listens(self):
         page = PAGE.read_text()
@@ -4179,7 +4325,7 @@ const state = { canWrite: true, error: "", loaded: 0, items: [], talk: [], db: {
   doc: () => ({ update: write }),
   collection: () => ({ add: write, onSnapshot: (callback, onError) => { snapshots.push(callback); streamErrors.push(onError); } }) } };
 const drafts = {}, editing = new Set(), reminding = {}, scheduling = {};
-const noticeNew = () => {}, tick = () => {}, showEcho = () => {}, showMirror = () => {}, showPushSetting = () => {};
+const noticeNew = () => {}, tick = () => {}, showEcho = () => {}, showMirror = () => {}, showPushSetting = () => {}, showPhoneSettings = () => {};
 function render() {}
 const all = (n) => n.children.filter(c => c instanceof FakeNode).flatMap(c => [c, ...all(c)]);
 const button = (node, label) => all(node).find(n => n.tag === "button" && textOf(n) === label);
@@ -5412,7 +5558,8 @@ class CliTest(BoardTest):
             store.streams.clear()
             store.end_waiter("zed")
             clock[0] += board_server.END_MARK_SECONDS + 1
-            self.assertTrue(first_events(store.open_stream("waiter", "zed")).startswith("event: docs"))
+            # No tabclosed: a waiter's stream then starts with the page's presence.
+            self.assertTrue(first_events(store.open_stream("waiter", "zed")).startswith("event: presence"))
             self.assertEqual(store.end_marks, {})
             # A page's stream never takes the mark.
             store.streams.clear()
@@ -5633,6 +5780,54 @@ class CliTest(BoardTest):
         self.assertEqual(self.cli("batch", str(path)).returncode, 0)
         self.assertEqual([line["text"] for line in lines("s1")], ["Build done.", "Review done."])
         self.assertEqual([line["text"] for line in lines("s2")], ["Parked."])
+
+    def test_writes_correct_session_times_ahead_of_the_clock(self):
+        """A session time more than two minutes ahead of the clock is written as the clock time and named on stderr. A
+        time within the margin, and a due time, stay as written."""
+        self.start_server()
+        ahead, close, due = utc_in(600), utc_in(30), utc_in(86400)
+        path = self.project / "writes.json"
+        path.write_text(json.dumps([
+            {"op": "set", "collection": "streams", "doc_id": "s1", "data": {"title": "T", "due": due, "updatedAt": ahead, "updated": ahead[5:16].replace("T", " ")}},
+            {"op": "set", "collection": "talk", "doc_id": "said", "data": {"stream": "s1", "who": "claude", "kind": "answer", "at": close, "text": "Done."}}]))
+        before = utc_in(-1)
+        result = self.cli("batch", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        card = self.call("GET", "/api/docs/streams/s1")[1]["data"]
+        self.assertTrue(before < card["updatedAt"] <= utc_in(1), card["updatedAt"])
+        self.assertEqual(card["updated"], card["updatedAt"][5:16].replace("T", " "))
+        self.assertEqual(card["due"], due)
+        self.assertEqual(self.call("GET", "/api/docs/talk/said")[1]["data"]["at"], close)
+        self.assertIn("streams/s1: updatedAt " + ahead + " was 9 min ahead of the clock; written as " + card["updatedAt"], result.stderr)
+        self.assertNotIn("talk/said", result.stderr)
+
+        # update does the same: a seenAt ahead of the clock would hide the person's next reply from the waiter.
+        self.cli("set", "items", "i1", "--data", json.dumps({"stream": "s1", "status": "answered", "repliedAt": before}))
+        result = self.cli("update", "items", "i1", "--data", json.dumps({"seenAt": ahead}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 1)
+        seen = self.call("GET", "/api/docs/items/i1")[1]["data"]["seenAt"]
+        self.assertTrue(before < seen <= utc_in(1), seen)
+        self.assertIn("items/i1: seenAt " + ahead + " was 9 min ahead", result.stderr)
+
+        # The correction comes before the news line is made, so that line carries the corrected time too; a talk
+        # line's at and a handledAt ahead of the clock are corrected; dueHandled, a copy of due, is not looked at.
+        path.write_text(json.dumps([
+            {"op": "update", "collection": "streams", "doc_id": "s1", "data": {"news": "Built.", "updatedAt": ahead, "dueHandled": due}},
+            {"op": "add", "collection": "talk", "data": {"stream": "s2", "who": "claude", "kind": "answer", "at": ahead, "text": "Late."}},
+            {"op": "set", "collection": "meta", "doc_id": "compact", "data": {"handled": 1, "handledAt": ahead}}]))
+        result = self.cli("batch", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        card = self.call("GET", "/api/docs/streams/s1")[1]["data"]
+        self.assertTrue(card["updatedAt"] <= utc_in(1), card["updatedAt"])
+        self.assertEqual(card["dueHandled"], due)
+        talk = self.call("GET", "/api/docs/talk")[1]["docs"]
+        self.assertEqual([line["data"]["at"] for line in talk if line["data"].get("text") == "Built."], [card["updatedAt"]])
+        late = [line["data"]["at"] for line in talk if line["data"].get("text") == "Late."]
+        self.assertEqual(len(late), 1)
+        self.assertTrue(late[0] <= utc_in(1), late[0])
+        self.assertTrue(self.call("GET", "/api/docs/meta/compact")[1]["data"]["handledAt"] <= utc_in(1))
+        self.assertEqual(result.stderr.count("min ahead of the clock"), 3, result.stderr)
 
     def test_writes_print_check_findings_for_their_cards(self):
         self.start_server()

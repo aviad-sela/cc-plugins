@@ -6,6 +6,73 @@ A pull request adds its lines under `## Unreleased` at the top. Whoever merges i
 `.claude-plugin/plugin.json` renames that heading to `## <version> (<date>)`. A test fails when the version in
 plugin.json has no heading here.
 
+## 0.35.3 (2026-12-20)
+
+- The phone page moves a card whose asks you all answered from Needs you to a new Sent group, marked "Sent, with
+  Claude", until the session changes the ask or the card.
+- The phone page has a Sound switch (off by default): a chime for a new ask, one for a reply the session picked up,
+  and one for a new team note. The board at the Mac plays that team note chime too, also with the tab in front.
+
+## 0.35.2 (2026-12-20)
+
+- Two replies to one ask sent from the phone before the session copied the first back are both taken, and the later
+  one is the answer, instead of the second coming in as a note asking which one stands.
+- The phone page says how often the session reads and until when ("Reads every 10 min until 21:22."), not "Reading
+  soon.". While the board is open at the Mac it says the next read comes soon after you leave it, and leaving it reads
+  within about a minute.
+- The phone page's bar no longer counts a reply as waiting after the session has received it.
+
+## 0.35.1 (2026-12-20)
+
+- A read of the phone page that cannot make sense of the replies it fetched now fails and says so on the "published"
+  chip, instead of reporting no reply while one waits.
+- The phone page says when it was read and when it reads next in minutes ("2 min ago", "in about 4 min", "Reading
+  soon."), so the two no longer show the same clock time.
+
+## 0.35.0 (2026-12-20)
+
+- The read-only copy is now the board on your phone: "Board on my phone (private claude.ai page)" in the cog makes a
+  private claude.ai page with the open cards in tabs by state, each folding open, and every ask with its options.
+- Reply from the phone: tap an option, add words, tap Reply. The home session reads the page after each push for new
+  asks (every minute for 10 minutes, every 10 minutes to the hour, then hourly for 8 hours) and puts the reply on the
+  board as your answer, or as a note when the ask closed or changed in between. The page shows Waiting, then Received.
+- Send now gives your waiting replies as one block to paste into the session, for when a read is late.
+- Reads pause while you use the board page at the Mac, and the cog sets the hours of reads and quiet hours.
+- The page's database is owner-only: when the page is shared with anyone, no reply is read.
+- Phone pushes carry the page's link, and the cog can turn on pushes for done cards, results and due cards.
+- Pages from before this version are not reused: the next tick of the box makes a new page. Delete the old one.
+- The waiter restarts before the session acts on replies, and `board.py doctor` no longer reports a waiter that is
+  between replies, or a session seen only at the end of its turn, as a problem.
+
+## 0.34.3 (2026-12-20)
+
+- A teammate's reply, or a done with an answer, brings your tracking card back to Needs you with the text and Got it;
+  Got it returns it to blocked, or to done when everyone is done.
+- A teammate's FYI note about one of your cards lands on your open note to them under that card, as their reply,
+  when exactly one such note waits on them.
+- Take it under a card gives the note that card's session, and so does Move under for a team note's card.
+- Take it and Move under no longer offer the card the note is under already, and a refused move says why in the form.
+- Reply to the sender or to all with an empty box says "Write the reply first".
+- Every new team note, FYI included, pushes to your phone once through the home session ("W5 needs you: Note from
+  Bob"); notes from before this version do not.
+- A reply, take or done the hub refuses shows on the note card as "Not delivered: <why>".
+
+## 0.34.2 (2026-12-20)
+
+- Times a session writes: `board.py` writes the clock time in place of an `at`, `updatedAt`, `seenAt` or
+  `handledAt` more than 2 minutes ahead of the clock, and prints what it replaced. A guessed time no longer keeps a
+  read answer listed as new, or hides the person's next reply from the waiter.
+- A card counts as unread when Claude wrote a transcript line after the read mark, not only when its `updatedAt` is
+  after it, on the page and in the morning digest. Mark read stores the latest of the clock, `updatedAt` and that
+  line.
+
+## 0.34.1 (2026-12-20)
+
+- topics.md: how several topics toward one goal are laid out. A few stay on one card; more become sub-cards of a
+  main card that holds the tracker (Topic, Subject, Card, Status, PR) and the status words. Topics recorded in a
+  design folder keep its ids, and one item may ask for a batch of them. They stay together by goal, not by pull
+  request.
+
 ## 0.34.0 (2026-12-20)
 
 - Team boards, phase 2: teammates see each other's cards, read-only, on the new Team page (the Board and Team switch

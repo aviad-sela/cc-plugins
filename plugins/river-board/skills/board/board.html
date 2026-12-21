@@ -646,10 +646,18 @@ applyWidth(storedChoice("board-width", WIDTHS, "wide"));
           <label class="check"><input type="checkbox" id="pinsShow"> Show pins</label>
           <label class="check"><input type="checkbox" id="alertsShow"> Alerts</label>
           <label class="check"><input type="checkbox" id="echoReplies"> Echo my replies in the chat</label>
-          <label class="check"><input type="checkbox" id="mirrorWanted"> Publish a read-only copy to claude.ai</label>
-          <div class="hint">Claude publishes a private page with the open cards and refreshes it after changes. Answers still go through the session.</div>
+          <label class="check"><input type="checkbox" id="mirrorWanted"> Board on my phone (private claude.ai page)</label>
+          <div class="hint">Claude keeps a private page on claude.ai with the open cards, where you can answer asks. It reads the page after a push, every minute at first, then less often. Clearing the box deletes the page's card text and replies. A reply sent from the phone after that stays on the page until you tick the box again: Claude then takes it as a late note and deletes it.</div>
           <div class="hint" id="mirrorHint" hidden></div>
           <label class="check"><input type="checkbox" id="pushNumbersOnly"> Phone push shows card numbers only</label>
+          <div class="sub">Phone push, besides new asks</div>
+          <label class="check"><input type="checkbox" data-push-kind="done"> Cards done</label>
+          <label class="check"><input type="checkbox" data-push-kind="results"> Results of recurring cards</label>
+          <label class="check"><input type="checkbox" data-push-kind="due"> Parked cards coming due</label>
+          <label class="sub" for="pollHours">Hours of phone page reads after a push</label>
+          <input class="line" id="pollHours" type="number" min="1" max="24" step="1" inputmode="numeric">
+          <label class="check"><input type="checkbox" id="quietOn"> Quiet hours: no hourly reads at night</label>
+          <div class="row" id="quietRow" hidden><input class="line" id="quietFrom" type="time" aria-label="Quiet hours from"> to <input class="line" id="quietTo" type="time" aria-label="Quiet hours to"></div>
           <div class="hint" id="metersHint" hidden></div>
           <div class="hint" id="menuHint"></div>
           <div class="row"><button type="button" id="installApp" hidden>Install as an app</button></div>
@@ -1562,8 +1570,12 @@ function facts(s) {
   const sent = mine.filter(i => i.status === "answered" && !editing.has(i.id));
   const mark = state.reads.find(r => r.id === s.id);
   const readAt = [String(s.readAt || ""), String(mark && mark.at || "")].sort().pop();
-  const unread = !!s.updatedAt && String(s.updatedAt) > readAt;
-  return { mine, asked, open, sent, unread, readAt, rank: open.length ? 0 : unread ? 1 : 2 };
+  // The card's news: the later of its updatedAt and Claude's newest transcript line on it, so an answer written
+  // without a new updatedAt still shows as new.
+  const lines = (state.talk || []).filter(t => t.stream === s.id && t.who === "claude" && t.at).map(t => String(t.at));
+  const newest = [String(s.updatedAt || ""), ...lines].sort().pop();
+  const unread = !!newest && newest > readAt;
+  return { mine, asked, open, sent, unread, readAt, newest, rank: open.length ? 0 : unread ? 1 : 2 };
 }
 function rankOf(s) { return heldRead && heldRead.id === s.id ? heldRead.rank : facts(s).rank; }
 // Cards on the board go by state in this order. A card without a state, or with another one, goes with idle. An
@@ -1952,7 +1964,7 @@ function updatesFace(s, f) {
   if (f.unread) {
     const row = el("div", "row");
     const b = el("button", "primary", "Mark read");
-    b.addEventListener("click", async () => { b.disabled = true; heldRead = { id: s.id, rank: f.rank, unread: f.unread }; try { await state.db.doc("reads/" + s.id).set({ at: [new Date().toISOString(), String(s.updatedAt || "")].sort().pop() }); clearSendFailure(); } catch (e) { fail(e); } });
+    b.addEventListener("click", async () => { b.disabled = true; heldRead = { id: s.id, rank: f.rank, unread: f.unread }; try { await state.db.doc("reads/" + s.id).set({ at: [new Date().toISOString(), facts(s).newest].sort().pop() }); clearSendFailure(); } catch (e) { fail(e); } });
     row.append(b, el("span", "wait", "Marks everything below as read.")); 
     // Oldest first, but a "Back from park" line leads the list.
     const resumeFirst = (t) => t.kind === "resume" ? 0 : 1;
@@ -2035,11 +2047,11 @@ function teamCall(action, body, button) {
   if (button) button.disabled = true;
   return window.board.team[action](body).then(() => { clearSendFailure(); }, (e) => { if (button) button.disabled = false; fail(e); throw e; });
 }
-// The cards a note can go under: the person's open cards with a number, not the note itself and not another note.
-// A note about one of the person's own cards offers that card first.
+// The cards a note can go under: the person's open cards with a number, not the note itself, not another note and
+// not the card it is under already. A note about one of the person's own cards offers that card first.
 function underChoices(s) {
   const about = s.team && s.team.about && s.team.about.mine ? s.team.about.card : "";
-  return state.streams.filter(c => c.id !== s.id && hasNumber(c) && !c.archived && c.state !== "done" && c.state !== "incoming")
+  return state.streams.filter(c => c.id !== s.id && c.id !== s.parent && hasNumber(c) && !c.archived && c.state !== "done" && c.state !== "incoming")
     .sort((a, b) => (b.id === about) - (a.id === about) || a.no - b.no || (a.sub || 0) - (b.sub || 0));
 }
 function underSelect(s, value, changed) {
@@ -2061,7 +2073,8 @@ function aboutLink(about) {
 }
 // A team note's item: who sent it and to whom, its text, and the person's options. A received note: Take it
 // (optionally under one of the person's cards), Reply to the sender, Reply to all for a group note, Done with the
-// box's text as the answer. An FYI note, and a card of answers to the person's own note, have Got it alone.
+// box's text as the answer. An FYI note, a card of answers to the person's own note, and a reply on the tracking
+// card of the person's note, have Got it alone.
 function teamItem(item) {
   const s = state.streams.find(x => x.id === item.stream) || { id: item.stream, team: {} };
   const t = s.team || {}, closed = item.status !== "open";
@@ -2073,7 +2086,7 @@ function teamItem(item) {
   card.append(head);
   const from = item.by && item.by.name || "A teammate";
   const to = Array.isArray(t.to) && t.to.length ? t.to.map(m => m.id === (team && team.link && team.link.memberId) ? "you" : m.name).join(", ") : "you";
-  card.append(el("div", "wait", t.role === "answers" ? "From " + from + ", on your note." : "From " + from + " to " + to + "."));
+  card.append(el("div", "wait", t.role === "answers" || t.role === "sender" ? "From " + from + ", on your note." : "From " + from + " to " + to + "."));
   if (t.about) card.append(aboutLink(t.about));
   if (item.blocks) card.append(renderBlocks(item.blocks, { stream: item.stream, item: item.id }));
   if (closed) { if (item.reply) card.append(said("You", item.reply)); return card; }
@@ -2081,15 +2094,16 @@ function teamItem(item) {
   return card;
 }
 // The box and the buttons that answer a team note: on its open item, and in the note box once the person took it.
+// A reply with an empty box sends nothing and says so next to the buttons.
 function teamControls(s, item) {
-  const t = s.team || {}, incoming = s.state === "incoming", gotItOnly = !!item.fyi || t.role === "answers";
+  const t = s.team || {}, incoming = s.state === "incoming", gotItOnly = !!item.fyi || t.role === "answers" || t.role === "sender";
   const box = el("div", "teamform");
   const dk = "team:" + s.id, d = drafts[dk] || (drafts[dk] = { reply: "", under: t.about && t.about.mine && state.streams.some(c => c.id === t.about.card) ? t.about.card : "" });
   const sender = t.from && t.from.name || "the sender";
   if (!gotItOnly) {
     const ta = el("textarea"); ta.id = "teamtext-" + s.id; ta.value = d.reply; ta.setAttribute("aria-label", "Answer to " + sender);
     ta.placeholder = "A reply to " + sender + ", or the answer that comes with Done";
-    ta.addEventListener("input", () => { d.reply = ta.value; });
+    ta.addEventListener("input", () => { d.reply = ta.value; d.empty = false; });
     box.append(ta);
   }
   const row = el("div", "row actions");
@@ -2105,18 +2119,20 @@ function teamControls(s, item) {
       take.addEventListener("click", () => teamCall("take", { card: s.id, under: d.under || undefined }, take).then(after, () => {}));
       row.append(take, underSelect(s, d.under, (v) => { d.under = v; }));
     }
+    const empty = () => { d.empty = true; render(); };
     const reply = el("button", null, "Reply to " + sender);
-    reply.addEventListener("click", () => { if (text()) teamCall("reply", { card: s.id, text: text() }, reply).then(after, () => {}); });
+    reply.addEventListener("click", () => { if (!text()) return empty(); teamCall("reply", { card: s.id, text: text() }, reply).then(after, () => {}); });
     row.append(reply);
     if (Array.isArray(t.to) && t.to.length > 1) {
       const all = el("button", null, "Reply to all");
-      all.addEventListener("click", () => { if (text()) teamCall("reply", { card: s.id, text: text(), all: true }, all).then(after, () => {}); });
+      all.addEventListener("click", () => { if (!text()) return empty(); teamCall("reply", { card: s.id, text: text(), all: true }, all).then(after, () => {}); });
       row.append(all);
     }
     const done = el("button", null, "Done");
     done.title = "Moves the card to done and tells " + sender + ", with the box's text as the answer";
     done.addEventListener("click", () => teamCall("done", { card: s.id, text: text() || undefined }, done).then(after, () => {}));
     row.append(done);
+    if (d.empty) row.append(el("span", "wait", "Write the reply first"));
   }
   box.append(row);
   return box;
@@ -2181,20 +2197,23 @@ function sendForm(s) {
   return form;
 }
 // Moving a card under another card gives it that card's number and the next sub (W57 becomes W20.7); it keeps
-// "was W57". Its children move with it. The board's server writes the batch.
+// "was W57". Its children move with it. The board's server writes the batch. A move it refuses says why in the form,
+// not in the banner for lost text.
 function moveForm(s) {
   const m = movingUnder[s.id];
   const form = el("div", "teamform"); form.setAttribute("role", "group"); form.setAttribute("aria-label", "Move under");
   const row = el("div", "row");
-  const pick = underSelect(s, m.parent, (v) => { m.parent = v; render(); });
+  const pick = underSelect(s, m.parent, (v) => { m.parent = v; m.refused = ""; render(); });
   pick.firstChild.textContent = "Choose a card";
   const move = el("button", "primary", "Move"); move.disabled = !m.parent;
   move.addEventListener("click", async () => {
     move.disabled = true;
-    try { await window.board.moveUnder(s.id, m.parent); delete movingUnder[s.id]; clearSendFailure(); render(); } catch (e) { move.disabled = false; fail(e); }
+    try { await window.board.moveUnder(s.id, m.parent); delete movingUnder[s.id]; clearSendFailure(); render(); }
+    catch (e) { if (e instanceof TypeError) return fail(e); m.refused = "Not moved: " + (e && e.message || "the board's server refused") + "."; render(); }
   });
   const cancel = el("button", null, "Cancel"); cancel.addEventListener("click", () => { delete movingUnder[s.id]; render(); });
   row.append(el("span", "sub", "Move under"), pick, move, cancel);
+  if (m.refused) row.append(el("span", "wait", m.refused));
   form.append(row, el("div", "hint", "The card takes that card's number and keeps its own as \"was " + (hasNumber(s) ? cardLabel(s) : "...") + "\". Its children move with it."));
   return form;
 }
@@ -2953,34 +2972,50 @@ function unseen(i) {
 }
 
 // Alerts: a short chime, and a desktop notification where the browser allows one, when a new item needs the
-// operator while this tab is not in front. Sound needs one click on the page after each load.
-const alerts = { on: false, known: null, ctx: null };
+// operator while this tab is not in front, and a rising three-tone chime when a team note comes in, also with the tab
+// in front. Sound needs one click on the page after each load.
+const alerts = { on: false, known: null, knownNotes: null, ctx: null };
+const ASK_TONES = [[660, 0], [880, 0.18]], TEAM_TONES = [[660, 0], [830, 0.15], [990, 0.3]];
 try { alerts.on = localStorage.getItem("board-alerts") === "1"; } catch (e) {}
 function armSound() {
   if (!alerts.ctx) { try { alerts.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
   if (alerts.ctx && alerts.ctx.state === "suspended") alerts.ctx.resume().catch(() => {});
 }
-function chime() {
+function chime(tones = ASK_TONES) {
   const c = alerts.ctx; if (!c) return;
   try {
     const t = c.currentTime;
-    for (const [freq, delay] of [[660, 0], [880, 0.18]]) {
+    for (const [freq, delay] of tones) {
       const o = c.createOscillator(), g = c.createGain(); o.frequency.value = freq;
       g.gain.setValueAtTime(0.0001, t + delay); g.gain.exponentialRampToValueAtTime(0.15, t + delay + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.35);
       o.connect(g); g.connect(c.destination); o.start(t + delay); o.stop(t + delay + 0.4);
     }
   } catch (e) {}
 }
-function noticeNew() {
+// The chime a snapshot plays: "team" when a card came into state incoming (a team note) since the last streams
+// snapshot, tab in front or not; else "ask" when a new open item appears while the tab is not in front. An item on a
+// team note's card plays nothing more: the server sends a write's cards before its items, so its note has played.
+// Nothing with alerts off, or before the first snapshot of the collection (its known set is still null).
+function alertSound(known, now, on, away) {
+  if (!on) return "";
+  if (known.notes && now.notes.some(id => !known.notes.has(id))) return "team";
+  const fresh = known.items ? now.open.filter(i => !known.items.has(i.id) && !now.notes.includes(i.stream)) : [];
+  return fresh.length && away ? "ask" : "";
+}
+function noticeNew(name) {
   const open = state.items.filter(i => i.askedBy !== "you" && i.status === "open");
+  const notes = state.streams.filter(s => s.state === "incoming" && !s.archived).map(s => s.id);
+  const away = document.hidden || !document.hasFocus();
+  const sound = alertSound({ items: alerts.known, notes: alerts.knownNotes }, { open, notes }, alerts.on, away);
+  if (sound) chime(sound === "team" ? TEAM_TONES : ASK_TONES);
   if (alerts.known) {
     const fresh = open.filter(i => !alerts.known.has(i.id));
-    if (fresh.length && alerts.on && (document.hidden || !document.hasFocus())) {
-      chime();
+    if (fresh.length && alerts.on && away) {
       try { if (window.Notification && Notification.permission === "granted") new Notification(boardTitle() + " needs you", { body: fresh[0].title || "" }); } catch (e) {}
     }
   }
-  alerts.known = new Set(open.map(i => i.id));
+  if (name === "items") alerts.known = new Set(open.map(i => i.id));
+  if (name === "streams") alerts.knownNotes = new Set(notes);
 }
 // "Alerts" in the settings menu, per viewer. Turning it on plays the chime once and asks for the notification permission.
 function setAlerts(on) {
@@ -3218,11 +3253,12 @@ echoBox.addEventListener("change", async () => {
   echoBox.disabled = false;
 });
 
-// "Publish a read-only copy to claude.ai". The page writes only meta/mirror.wanted and wantedAt; the home session
-// publishes the copy and writes state, url, slug, version, publishedAt, hash, handledWanted and handledAt (see the
-// skill's "Read-only copy on claude.ai"). The chip beside the title reads "published", a link to the copy, once the
-// session published it, "publishing" until then, and "not published" when the session could not publish (its error
-// as the tooltip). No chip while the box is clear. Only an https address becomes a link.
+// "Board on my phone (private claude.ai page)". The page writes only meta/mirror.wanted and wantedAt; the home session
+// publishes the page and writes state, url, slug, version, publishedAt, handledWanted and handledAt, and the read
+// times (see the skill's "Board on the phone"). The chip beside the title reads "published", a link to the page, once
+// the session published it, "publishing" until then, and "not published" when the session could not publish (its
+// error as the tooltip). A read of the page that failed shows in the published chip's tooltip. No chip while the box
+// is clear. Only an https address becomes a link.
 const mirrorBox = document.getElementById("mirrorWanted");
 let mirrorRefused = false;  // the last change found no listening home session
 function mirrorDoc() { return (state.meta || []).find(m => m.id === "mirror") || {}; }
@@ -3230,7 +3266,8 @@ function mirrorView(m) {
   if (!m || m.wanted !== true) return null;
   if (m.state === "published" && typeof m.url === "string" && m.url.startsWith("https://")) {
     const at = logTime(m.publishedAt);
-    return { text: "published", cls: "mirrorchip published", href: m.url, title: "Read-only copy on claude.ai, as of " + showTime(at, "time") + " " + zoneLabel(at) + ". Click to open." };
+    const failed = m.pollError && typeof m.pollError === "object" && m.pollError.reason ? " The last read failed at " + showTime(logTime(m.pollError.at), "time") + ": " + String(m.pollError.reason) + "." : "";
+    return { text: "published", cls: "mirrorchip published", href: m.url, title: "Board on the phone, as of " + showTime(at, "time") + " " + zoneLabel(at) + "." + failed + " Click to open." };
   }
   if (m.state === "off" && m.handledWanted === true && m.error) return { text: "not published", cls: "mirrorchip", href: "", title: String(m.error) };
   return { text: "publishing", cls: "mirrorchip", href: "", title: "" };
@@ -3275,6 +3312,69 @@ pushBox.addEventListener("change", async () => {
   catch (e) { menuHint.textContent = "Could not save: " + (e && e.message || "unknown error") + "."; showPushSetting(); }
   pushBox.disabled = false;
 });
+
+// The phone page's settings, in meta/settings, read by board.py: pushKinds (which pushes go besides new asks, which
+// always push), pollHours (how long Claude reads the page after a push, 8 when absent) and quietHours ({from, to,
+// zone}: no hourly reads inside them; absent when off). The zone is the one the cog shows times in.
+const POLL_HOURS = 8;
+const pushKindBoxes = [...document.querySelectorAll("[data-push-kind]")];
+const pollHoursBox = document.getElementById("pollHours"), quietBox = document.getElementById("quietOn");
+const quietRow = document.getElementById("quietRow"), quietFrom = document.getElementById("quietFrom"), quietTo = document.getElementById("quietTo");
+async function saveSettings(fields) {
+  const ref = state.db.doc("meta/settings");
+  if ((await ref.get()).exists) await ref.update(fields); else await ref.set(fields);
+}
+function showPhoneSettings() {
+  const s = settingsDoc(), kinds = s.pushKinds && typeof s.pushKinds === "object" ? s.pushKinds : {};
+  for (const box of pushKindBoxes) box.checked = kinds[box.dataset.pushKind] === true;
+  pollHoursBox.value = Number.isInteger(s.pollHours) ? s.pollHours : POLL_HOURS;
+  const quiet = s.quietHours && typeof s.quietHours === "object" ? s.quietHours : null;
+  quietBox.checked = !!quiet; quietRow.hidden = !quiet;
+  quietFrom.value = quiet && quiet.from || "22:00"; quietTo.value = quiet && quiet.to || "07:00";
+}
+// The fields one change writes. pushKinds is written whole, asks always true.
+function phoneSettingsFields(changed) {
+  if (changed === "kinds") {
+    const kinds = { asks: true };
+    for (const box of pushKindBoxes) kinds[box.dataset.pushKind] = box.checked;
+    return { pushKinds: kinds };
+  }
+  if (changed === "hours") {
+    const hours = Math.round(Number(pollHoursBox.value));
+    return hours >= 1 && hours <= 24 ? { pollHours: hours } : null;
+  }
+  if (!quietBox.checked) return { quietHours: null };
+  return /^\d{2}:\d{2}$/.test(quietFrom.value) && /^\d{2}:\d{2}$/.test(quietTo.value) ? { quietHours: { from: quietFrom.value, to: quietTo.value, zone } } : null;
+}
+async function phoneSettingChanged(changed) {
+  const fields = phoneSettingsFields(changed);
+  quietRow.hidden = !quietBox.checked;
+  if (!fields) { menuHint.textContent = changed === "hours" ? "Write a number of hours from 1 to 24." : "Write both times, such as 22:00 and 07:00."; return; }
+  try { await saveSettings(fields); menuHint.textContent = "Saved."; }
+  catch (e) { menuHint.textContent = "Could not save: " + (e && e.message || "unknown error") + "."; showPhoneSettings(); }
+}
+for (const box of pushKindBoxes) box.addEventListener("change", () => phoneSettingChanged("kinds"));
+pollHoursBox.addEventListener("change", () => phoneSettingChanged("hours"));
+for (const box of [quietBox, quietFrom, quietTo]) box.addEventListener("change", () => phoneSettingChanged("quiet"));
+
+// Presence: while this page is visible and touched (pointer, key, scroll) it tells the board's server, at most once
+// a minute, that the board is in use; hidden or closed, that it no longer is. Claude's timed reads of the phone page
+// wait meanwhile. The server keeps it for 3 minutes, and the stand-in says it again after a reconnect.
+let presenceSentAt = 0;
+function boardTouched() {
+  if (!window.board || !window.board.presence || document.visibilityState !== "visible") return;
+  if (Date.now() - presenceSentAt < 60000) return;
+  presenceSentAt = Date.now();
+  window.board.presence(true);
+}
+function boardLeft() {
+  if (!window.board || !window.board.presence || !presenceSentAt) return;
+  presenceSentAt = 0;
+  window.board.presence(false);
+}
+for (const type of ["pointerdown", "keydown", "scroll", "wheel"]) addEventListener(type, boardTouched, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") boardLeft(); });
+addEventListener("pagehide", boardLeft);
 
 // Theme: light, dark, or system (follow the device). Kept per viewer in this browser.
 function applyTheme(choice) {
@@ -4636,8 +4736,8 @@ function start() {
   const seen = new Set();
   const watch = (name) => state.db.collection(name).onSnapshot(snap => {
     state[name] = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
-    if (name === "items") noticeNew();
-    if (name === "meta") { tick(); showEcho(); showMirror(); showPushSetting(); }
+    if (name === "items" || name === "streams") noticeNew(name);
+    if (name === "meta") { tick(); showEcho(); showMirror(); showPushSetting(); showPhoneSettings(); }
     if (!seen.has(name)) { seen.add(name); state.loaded++; }
     if (state.loaded >= COLLECTIONS.length) { clearTimeout(timer); if (state.error.startsWith("The board")) state.error = ""; }
     render();
