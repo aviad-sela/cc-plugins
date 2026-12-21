@@ -196,12 +196,48 @@ Answer these in the report with what you chose and why; if a choice changes a ru
 
 ## Report (fill in, at most 60 lines)
 
-- Builder agent id:
-- Files touched (path, +/− lines):
-- Per step: done / deviated (what and why):
-- Q1–Q6: choice and reason:
-- Tests added (names):
-- Gate: suite summary line before and after; the falsified assertion (test, value, failing line); the scratch run's
-  output (S, W, two names); `ps` check:
-- Mixed-version results:
-- What is not verified:
+- Builder agent id: not visible to the builder (the caller has it). No commit, no push.
+- Files touched (under `plugins/river-board/`, +/−): skills/board: board.html +191/−, board.py +181/−, board_doctor.py
+  +167/−, board_server.py +116/−, board_cards.py +26, board_hooks.py +27/−, agent_claude.py +8, agent_codex.py +6,
+  SKILL.md +19; codex/skills/river-board/SKILL.md (make_skill.py); CHANGELOG.md +12; plugin.json 0.36.0;
+  docs/reference.md +40; tests: test_sessions.py new (565 lines), test_board.py, test_doctor.py, test_digest.py,
+  test_phone.py, test_team.py. Total 18 files changed, +776/−111, plus test_sessions.py.
+- Per step: all done. Deviations: (1) /api/turn carries no folder/session: `keep_turn` refuses any body other than
+  `{sid,start,text}` (F13 is wrong there), so an older server would drop the turn; folder/session come from /api/seen
+  (start, prompt, stop without text), and every turn starts with a prompt sighting. (2) The record entry also keeps
+  `agent` when only a waiter wrote it (the server's adapter). (3) First line prints `since MM-DD HH:MM UTC` (the design
+  note's "12-16 13:32" form), not bare HH:MM. Against an old server it always says "first time" (no record). (4) Step 2:
+  "changed" also expires 10 min after the change, else a normal handover keeps the mark forever. Owner chips get hover
+  and marks but no i (a button inside the card head); the i is on the header and on each tab. (5) Step 8: the Sessions
+  rows are one per (name, conversation): the latest per name first, older ones marked "earlier"; `board.py sessions`
+  prints the latest per name only. New routes: GET /api/sessions, POST /api/move-session (`board_cards.move_session_writes`).
+  (6) The waiter's first line goes on stdout, so 14 existing waiter tests that read line 0 now skip it (`wake_lines`).
+- Q1–Q6: all A, except Q1 = B (the coordinator's change in fix round 1): only a waiter's names (sessions.json `names`,
+  claude_ids.json) make a conversation recorded on a board, for D15 and D11; hook sightings stay for the page and
+  doctor (test `test_a_hook_sighting_alone_does_not_refuse`). Q2 10 min (BUSY_AWAY_MS). Q3 no
+  Codex command: codex.md documents only `codex exec resume`. Q4 the doctor dialog's table became "Sessions". Q5
+  `BoardTest.setUp` pins `CLAUDE_CODE_SESSION_ID=""`. Q6 doctor adds an `info` line "conversation's board".
+- Tests added (test_sessions.py, 23): SessionRecordTest (two names recorded; name changes; hooks send folder+session;
+  non-plain id not recorded; newest 50 kept; listening event carries record+resume; ping `busy`), DoctorRuleTest
+  (60 s / 600 s; session_report names every conversation, home first), WaiterFirstLineTest, SessionPageTest (hover and
+  marks; 12-16 incident end to end), MixedVersionTest (old waiter/new server; new waiter/old server incl. D15/D11 from
+  claude_ids), BoardCheckTest (recorded_boards; W exit 5 for wait and batch; hook sighting enough; 12-17 no pointer;
+  several/none; doctor info), SessionsAndMoveTest (sessions CLI; Move to session writes both docs; new owner wakes).
+  Changed: test_doctor between-replies test (3 min → the 60 s / 600 s rule), .gitignore expectation (+sessions.json).
+  All 23 failed on the unchanged code (log: scratchpad `wave1_tests_before.log`; the hooks test via the a71c2a5 file).
+- Gate: before `Ran 698 tests in 244.778s` / `OK (skipped=1)`. After, id unset: `Ran 721 tests in 250.596s` /
+  `OK (skipped=1)`, exit 0; id 33333333-… set: `Ran 721 tests in 250.737s` / `OK (skipped=1)`, exit 0. Falsified:
+  `test_the_w_case_ends_with_exit_5_and_writes_nothing`, 5 → 6: `AssertionError: 5 != 6 : This conversation is alpha on
+  Test (…), and Inner (…/sub), the board found from this folder, has no record of it.`; restored: OK (the first restored
+  run reused a stale .pyc from a same-second edit; cleared). Scratch run (`case_run_wave1.py`, a copy): two names → both
+  listen, sessions.json names alpha+beta, page marks `[['two names'], ['two names']]`; S from sibling → reached Outer,
+  stderr "No board here or above: using Outer (…/proj), where this conversation is alpha and beta", no .claude made;
+  W → exit 5, stdout empty, Inner has no .claude/board and no server, registry holds only Outer. Cleanup: no server
+  alive, folder removed. `ps`: no process of mine left. `git status`: only the files above.
+- Mixed-version results: a71c2a5 board.py against the new server: record has names without folder, waiter runs,
+  /api/sessions 200. New board.py against an a71c2a5 server: waits, first line printed, no sessions.json; D15 (exit 5)
+  and D11 (reached the board) work from claude_ids.json.
+- What is not verified: the page in a real browser (layout of the marks, the i, the dialog, Move to session form; only
+  node tests of the functions); a real Claude Code session's hooks writing folder/session (tested by running
+  board_hooks.py with a recorded-shape input); Codex end to end; that `claude --resume <id>` from the recorded folder
+  reopens the conversation. No independent review has been run.
