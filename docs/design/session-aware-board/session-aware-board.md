@@ -32,13 +32,67 @@ Each row's full text is in Part 4, "Wave 1 decisions".
 
 # Part 1. Today (river-board 0.35.3)
 
+## 1.0 The concepts in plain words
+
+The picture, one line each:
+
+- **Project folder:** where the board lives. Its pointer, `.claude/board.json`, has `mode: local`, a title and the
+  home session's name. Another folder can join a board: its pointer has `mode: joined` and names the board's folder
+  (`board.py:379`, `:440`). So one board can serve several folders.
+- **Board:** a small file database in `<project>/.claude/board/`, one per project folder.
+- **Server:** one process per board. It holds `server.lock` for its whole life (`board_server.py:1269`);
+  `server.json` holds its pid, port and token. It is the only writer, serves the page, and tells the waiters that
+  something changed. Two boards means two servers.
+- **Session:** a name that owns cards.
+- **Conversation:** one agent chat, known by its id. It holds a session by running that name's waiter.
+- **Card:** a work stream. Its asks and decisions are items; its chat lines are talk.
+
+**Collections.** A collection is a folder under `.claude/board/data/`, like a table; each JSON file in it is a
+document, like a row. The snapshot collections and the two private ones are listed at `board_server.py:55`.
+
+| Collection | What it holds | Documents on the operator's board, 12-21 |
+|---|---|---|
+| `streams` | cards | 40 |
+| `items` | asks, decisions, notes and replies on cards | 324 |
+| `talk` | the chat lines of cards | 904 |
+| `reads` | when the person last pressed Mark read, one per card | 31 |
+| `pins` | text the person pinned from a card or its talk | 20 |
+| `meta` | board settings | 2 |
+| `log` | events that belong to no card: a title change, a restore | 1 |
+| `turns` | the text of each turn, for a card's Full text; private | 225 |
+| `explains` | Explain answers; private | 3 |
+
+**How the pieces are linked.**
+
+| Relation | Today | Written in | By |
+|---|---|---|---|
+| folder → board | the nearest pointer up from the folder; a joined pointer names another folder's board | `.claude/board.json` | the conversation that opens or joins the board |
+| board → server | 1:1 | `.claude/board/server.lock`, `server.json` | the server |
+| board → sessions | the names that own cards; the home session is the pointer's name | `.claude/board.json` (home); `owner` on cards | the conversation; the person |
+| session → cards | `owner` = the session name | `data/streams/<id>.json` | a session or the person |
+| card → items and talk | `stream` = the card's id | `data/items/<id>.json`, `data/talk/<id>.json` | a session or the person |
+| session → conversation | one conversation at a time per name; a second waiter is refused (exit 3) | `.claude/board/claude_ids.json` | the server, when a waiter connects |
+| conversation → sightings | start, prompt and stop times per conversation id | `.claude/board/hooks_seen.json` | the server, from the hooks |
+| boards registry | a list of the boards on the machine, nothing more | `~/.claude/river-board/boards/<hash>.json` | the server, at every start |
+| wave 1 adds: conversation → record | one record per conversation id: name, agent, folder, sightings, waiter (D1 A) | a file beside the board's data | the server, from the hooks and the waiter |
+
+Five clarifications:
+
+- The server stores the links and decides nothing.
+- The waiter does the routing: the waiter of name X wakes only for replies on X's cards.
+- One server per board (D13 A). The registry is a list, not a server.
+- One waiter per name. A wake carries all the replies waiting for that name, and the conversation handles them in its
+  turn, in order. Sub-agents are invisible to the board. The waiter is started again before the conversation acts.
+- One name per conversation (D2, re-confirmed 12-21): a conversation working on several areas uses one name with
+  several cards, and moves cards with D3.
+
 ## 1.1 The concepts today
 
 | Concept | What it is | Identity | Made by | Lives in | Ends when |
 |---|---|---|---|---|---|
 | Project folder | A folder that holds a board's pointer | its path | the person, when they open a board there | the disk | the person deletes the pointer |
 | Pointer | `.claude/board.json`: `mode` (`local` or `joined`), title, the folder's session name (the home session) | the file | the conversation, by hand, at "Open a board" (no `board.py` command writes it) | the project folder | deleted by hand |
-| Board | The data: one file per document, `.claude/board/data/<collection>/<id>.json` | its project folder | the server, at the first write | the project folder | the folder goes |
+| Board | The data: one folder per collection under `.claude/board/data/` (`streams` for cards, `items`, `talk`, `meta` and the rest, 1.0), one JSON file per document: `data/<collection>/<id>.json` | its project folder | the server, at the first write | the project folder | the folder goes |
 | Server | `board_server.py`: serves the page, the only writer, sends one event stream | port, pid and token in `.claude/board/server.json`; `server.lock` keeps it to one | any `board.py` command, when none answers | a process | 30 minutes with no page and no waiter (`board_server.py:1210`); replaced by a newer `board.py` |
 | Registry | `~/.claude/river-board/boards/<hash>.json`: folder, title, home session, start time | a hash of the folder | the server, at every start | `~/.claude/river-board/` (or `$RIVER_BOARD_HOME`) | `board.py boards` drops an entry whose folder has no board |
 | Page | `board.html` in a browser | the server's address | the person | the browser | closed |
@@ -383,7 +437,7 @@ In this order; each after its scratch test where one is named.
 | D23 | Which version a restarted server runs | O5 | A: the installed one | 2 | - | proposed |
 | D3 | Moving a card to another session | O4 | A: "Move to session" on the card, then from the tab close | 1 with D24 B, else 2 | wave 2 | proposed |
 | D9 | A conversation without the plugin's hook | O2 | show `doctor`'s finding on the page | 2 | - | ruled: detect it |
-| D2 | One conversation, several names | O2 | B: refuse | later | - | ruled B |
+| D2 | One conversation, several names | O2 | B: refuse | later | - | ruled B, re-confirmed 12-21 |
 | D7 | `/board` with no name | O2 | A: ask at once | later | - | proposed |
 | D4 | Forking a card's work | O4 | A: the command on the card | later | not now | proposed |
 | D5 | Sub-cards | O4 | A: across sessions only; the rest is built | later | not now | proposed, reduced |
@@ -723,7 +777,7 @@ session on the page, as a mark on the record beside "not listening". Last in wav
 
 ## Later decisions
 
-### D2. One conversation, several names (ruled B)
+### D2. One conversation, several names (ruled B, re-confirmed 12-21)
 
 Situation: 12-16 13:32 (D1). Refuse a second name for a conversation that holds one: its waiter ends with "this
 conversation is X on this board". Built with moving cards (D3), so a person who wants both sets of cards moves them.
