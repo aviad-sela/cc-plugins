@@ -1,11 +1,11 @@
-# Brief build-wave2 — session-aware board, wave 2 (river-board 0.37.0)
+# Brief build-wave2 — session-aware board, wave 2 (river-board 0.41.0)
 
 Effort: session-aware-board · Stage: build · Agent: fresh builder · Model: opus · Effort: high (code we did not write) ·
-Written: 2026-12-21
+Written: 2026-12-21; updated 2026-12-22 (rulings, base 0.40.1)
 
 ## What this is
 
-Wave 1 (0.36.0) added the session record (`sessions.json`), the check in every command (exit 5), the no-pointer
+Wave 1 (0.38.0, merged 12-21 as PR 10) added the session record (`sessions.json`), the check in every command (exit 5), the no-pointer
 fallback and the Sessions view. Wave 2 uses the record from the hooks and closes three gaps wave 1 leaves:
 
 - turns from a conversation started outside the board's folder never reach the board (2a);
@@ -21,17 +21,21 @@ cards when closing a tab), which each wait for an incident.
 
 ## Rules
 
-- Work only in `~/workspace/git/public/cc-plugins-worktrees/river-board-wave2`, on branch `feat/river-board-wave2`.
-  The design session cuts it from `feat/river-board-wave1` after wave 1's last commit and gives you the SHA. Run
-  everything from `plugins/river-board`. Line numbers below are from the wave 1 tree at review round 2: check each one
-  before you rely on it.
+- Work only in `~/workspace/git/public/cc-plugins-worktrees/river-board-wave2`, on branch `feat/river-board-wave2`,
+  cut 12-22 from Roy's main at 821bb33 (0.40.1), which contains wave 1. Run everything from `plugins/river-board`.
+  Line numbers below are from the wave 1 tree. Roy's 0.38.1 to 0.40.1 changed `board_hooks.py` (21 lines),
+  `board_server.py`, `board_doctor.py` and `board.html` since then: check each line before you rely on it.
 - You may write:
   - `plugins/river-board/hooks/hooks.json`;
   - in `plugins/river-board/skills/board/`: `board_hooks.py`, `board.py`, `board_server.py`, `board_doctor.py`,
-    `agent_claude.py`, `agent_codex.py` (only when an adapter function must exist in both), `board.html` and `SKILL.md`;
+    `agent_claude.py`, `agent_codex.py` and `agent_bob.py` (the last two only when an adapter function must exist in
+    every adapter: Codex and Bob get the no-op), `board.html` and `SKILL.md`;
   - `plugins/river-board/tests/*`, including new fixtures under `tests/fixtures/claude/`;
   - `plugins/river-board/{CHANGELOG.md, .claude-plugin/plugin.json, docs/reference.md}`;
-  - `plugins/river-board/codex/skills/river-board/SKILL.md`, only through `python3 codex/make_skill.py`.
+  - `plugins/river-board/codex/skills/river-board/SKILL.md`, only through `python3 codex/make_skill.py`;
+  - `plugins/river-board/bob/skills/board/SKILL.md`, only through `python3 bob/make_skill.py`. If the Bob maker refuses
+    a changed SKILL.md line, adjust only its expected text in `bob/make_skill.py`, keeping the Bob copy's meaning.
+    No Bob runs and no Bob tests beyond the existing unit suite.
 
   Nothing else. If another file must change, stop and report.
 - No commit, no push, no Codex runs.
@@ -69,7 +73,7 @@ cards when closing a tab), which each wait for an incident.
 | F15 | A closed tab: `end_waiter` sends `tabclosed`, or marks the session for `END_MARK_SECONDS = 600` in memory only; the page's close also archives the session's cards | `board_server.py:65-67`, `:766-779` |
 | F16 | doctor's hook check: `seen_line` reports "not seen for this session (<sid>)" with `hook_fix` ("A session that was already running when the plugin was installed or updated needs /reload-plugins"). Any sighting counts as a start for a session older than the server | `board_doctor.py:220-261` |
 | F17 | The page: `hooksSeen(record)` gives the newest hook time; `sessionRecord(name)` gives the record behind a name; `sessionMarks(name)` gives the marks "two names" and "changed", drawn by `markSpans`; the detail shows "Hooks seen" | `board.html:806`, `:810`, `:840-855`, `:3284` |
-| F18 | Releases: plugin.json is 0.36.0 and the CHANGELOG's newest heading is `## 0.36.0 (2026-12-21)`. `tests/test_updates.py` checks the heading | `.claude-plugin/plugin.json:3`; `CHANGELOG.md:9` |
+| F18 | Releases: plugin.json is 0.40.1 and the CHANGELOG's newest heading is `## 0.40.1 (2026-12-22)`. `tests/test_updates.py` checks the heading | `.claude-plugin/plugin.json:3`; `CHANGELOG.md:9` |
 | F19 | The skill: "Wake-up" starts at `SKILL.md:138`; the waiter is `python3 <skill folder>/board.py wait --session <name>`, run in the background | `SKILL.md:138-145` |
 
 From Claude Code's hook documentation (code.claude.com/docs/en/hooks, read 12-21; not tried here):
@@ -81,7 +85,7 @@ From Claude Code's hook documentation (code.claude.com/docs/en/hooks, read 12-21
 | H3 | SessionStart `source` is `startup`, `resume` (`--resume`, `--continue`, `/resume`), `clear`, `compact` or `fork`, and the same values work as matchers. Plain-text stdout, or `hookSpecificOutput.additionalContext`, is added to Claude's context; SessionStart cannot block | 2c |
 | H4 | `asyncRewake: true` on a command hook: "runs in the background and wakes Claude on exit code 2"; stderr (or stdout) is shown to Claude as a system reminder; `timeout` is still enforced. Quoted 12-17 (review/design-review-1.md R14), not re-read 12-21: "An `asyncRewake` hook that exits with code 2 wakes an idle session immediately" | 2c, only after T-2c |
 
-## Decisions already made (12-21)
+## Decisions already made (12-21; Q1-Q6 and 2d ruled 12-22: all as recommended)
 
 - 2a, D21 A: with no board in its start folder, the Stop hook (and start) finds the board through the record: the one
   board on which this conversation's waiter listened. Before D9's mark.
@@ -92,7 +96,8 @@ From Claude Code's hook documentation (code.claude.com/docs/en/hooks, read 12-21
 - 2d, D23 A: whoever starts the server, the waiter included, starts the newer of its own `board_server.py` and the
   installed one.
 - 2g, D9 "detect it": the page shows a missing hook per session, as a mark beside "two names" and "changed". Last.
-- Version 0.37.0, CHANGELOG `## 0.37.0 (<date>)`.
+- Version 0.41.0, CHANGELOG `## 0.41.0 (<date>)`.
+- Q1 A, Q2 A, Q3 A, Q4 A, Q5 A, Q6 A (12-22): see Open questions, each now ruled.
 
 ## Steps
 
@@ -169,7 +174,7 @@ Write each step's tests first and show them fail on the unchanged code; keep tha
    - the "no hooks" mark.
 
    Then run `python3 codex/make_skill.py`.
-7. **Release.** plugin.json 0.37.0; CHANGELOG `## 0.37.0 (<date>)`, one to four plain lines a person will notice;
+7. **Release.** plugin.json 0.41.0; CHANGELOG `## 0.41.0 (<date>)`, one to four plain lines a person will notice;
    `docs/reference.md`: the hooks section (what each hook now does), the server start rule, the new mark.
 
 ## The scratch tests
@@ -184,7 +189,9 @@ Write each step's tests first and show them fail on the unchanged code; keep tha
   `stop_hook_active` is false and no shell task's `command` contains `sleep 120`, it prints
   `{"decision": "block", "reason": "Start the shell command sleep 120 in the background, then end your turn."}`.
 - **What the session does:**
-  - headless: `cd <scratch> && claude -p "Reply with the word ready." --model haiku --allowedTools "Bash(sleep:*)"`;
+  - headless: `cd <scratch> && claude -p "Reply with the word ready." --model haiku --setting-sources project,local --allowedTools "Bash(sleep:*)"`.
+    `--setting-sources project,local` keeps the person's user settings, and so the installed river-board plugin
+    pointed at the live board, out of the run; the scratch folder's own Stop hook still runs;
   - interactive: the operator opens a Claude Code tab in the scratch folder, sends "Reply with the word ready.", and
     lets it run.
 - **What proves the behaviour:**
@@ -220,8 +227,9 @@ minutes.
 
 ## Gate (all must hold before the report)
 
-- The full suite: `python3 -m unittest discover -s tests` from `plugins/river-board`. Exit 0, and the number run must be
-  at least wave 1's final count (731 at review round 2; the design session gives the final number) plus your new tests.
+- The full suite: `python3 -m unittest discover -s tests` from `plugins/river-board`. First run it on the unchanged
+  tree and quote its summary line as the baseline. At the end: exit 0, and the number run must be at least the
+  baseline plus your new tests.
   Run it once with `CLAUDE_CODE_SESSION_ID` unset and once with a made-up one. Quote both summary lines.
 - One assertion falsified and restored: show the failing run, then the passing one.
 - A scratch-board run of the new paths:
@@ -233,7 +241,7 @@ minutes.
 - T-2b's result, and T-2c's if the operator has run it, are in the report.
 - `ps` shows no process you started, and `git status` lists only the files above.
 
-## Open questions (the code forces a choice; recommended option first)
+## Open questions (ruled 12-22: A on each; kept for the reasons)
 
 - Q1. Who runs T-2b?
   - **A: you, headless (`claude -p`, model haiku, two short runs in the scratch folder), and the operator repeats it
@@ -258,7 +266,7 @@ minutes.
   - **A: match `board.py` followed by `wait` anywhere in the command.**
   - B: require `board.py wait --session N` exactly.
 
-Answer these in the report: what you chose and why. If a choice would change a ruling, stop and report.
+Each is ruled A. If the code makes a ruling wrong, stop and report.
 
 ## Report (fill in, at most 60 lines)
 
