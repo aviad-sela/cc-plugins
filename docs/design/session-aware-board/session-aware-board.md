@@ -1,6 +1,6 @@
 # Session-aware river board
 
-Status: wave 1 and wave 2 ruled on 12-21; nothing of it is built yet. It describes river-board 0.35.3 (the W9 branch at aecf87c, with
+Status: wave 1 merged 12-21 as 0.38.0 (PR 10 to roy651/cc-plugins); wave 2's timing is ruled and its seven questions are open, in the first section below. It describes river-board 0.35.3 (the W9 branch at aecf87c, with
 Roy's main 663b4c1); every `file:line` is at that commit, under `plugins/river-board/skills/board/`. The code evidence
 is in `research/roy-0.33.0-0.34.0.md` and `research/roy-0.34.1-0.35.3.md`; the rulings are in `review/design-review-1.md`; the runs on throwaway boards behind
 cases S, W and R are in `review/consult-waves.md`. Roy's 0.35.4 (a71c2a5, merged as fe1f8cf) was checked and changes
@@ -15,6 +15,44 @@ happen, then the options with their cost, the recommendation, and Roy's position
 
 The wave 1 rulings of 12-21 are in Part 0, one row per decision with its options, the recommendation and the ruling.
 The person ruled every decision as recommended. One question goes to Roy first: did his subfolder hold a pointer?
+
+# Wave 2: what you decide, in one read
+
+**Wave 1 (merged, 0.38.0)** made each conversation visible. The board keeps one record per conversation. A waiter's
+first line says which board it listens on. A command on the wrong board is refused, and `board.py sessions` lists
+every conversation with its resume command.
+
+**Wave 2** closes the ways a conversation still loses the board without anyone noticing. Each change below comes from
+something that happened.
+
+| Change | What goes wrong today | What wave 2 does |
+|---|---|---|
+| 2a | A conversation's shell sits in a sibling worktree, a folder with no board (case S in 1.5). At turn end the Stop hook looks for a board from that folder, finds none, and the turn is not reported: its card never shows "working". | The hook finds the board through the conversation's record. |
+| 2b | A waiter ends (for example at a server restart) and its conversation keeps working. Your replies wait unread until you notice. | At turn end the Stop hook checks that a waiter is among the conversation's background tasks. If not, it tells Claude once to start it. |
+| 2c | VS Code restarts and restores five tabs. Each conversation comes back without its waiter, and nothing happens until you type in each one. | On resume, the start hook gives Claude the board line ("you are session N on board X; start the waiter with ..."). |
+| 2d | You update to a new version while an old waiter still runs. The server stops, the old waiter starts it again on the old code, and the next new command replaces it. | A restarted server runs the newer code. |
+| 2g | A conversation whose plugin hooks do not run never reports its turns, and the board cannot tell. | The page marks it on its session chip. |
+
+## The seven questions
+
+Answer "All recommended", or name a change, for example "Q3 B".
+
+| # | Question | Example | A | B | Recommended |
+|---|---|---|---|---|---|
+| 2d | Which code starts when a waiter brings the server back? | Your waiter from 0.38.0 still runs after you install 0.39.0. | The newer of the waiter's own copy and the installed copy: 0.39.0 starts. | Always the installed copy. A development checkout newer than the install would then restart the server on every command. | A |
+| Q1 | Who runs the test that 2b depends on? 2b assumes Claude Code's Stop hook receives the background tasks; that is documented but nobody has seen it. | One logging Stop hook in a scratch folder, two short runs. | The builder runs it now with `claude -p` (a few cents); you repeat it in VS Code before the PR. The build is not held up. | You run it first; the build waits for you. | A |
+| Q2 | 2c: the board line only, or also a wake? The wake would make a restored tab start its waiter before you type; it is documented but untried. | VS Code restores five tabs at 09:00 and you type at 09:30. | Build the line now: each tab starts its waiter at your first message. Add the wake only if your 5-minute test shows it works. | Build both now, even if the wake does nothing or wakes every restored tab and spends turns. | A |
+| Q3 | 2b: which conversations are told to restart their waiter? | Say you closed the `genai-ingest` tab on the page and its cards were archived. | Only a session that owns an open card, and the home session. `genai-ingest` is left alone. | Any conversation that ever ran a waiter. `genai-ingest` is told to restart and its tab comes back. | A |
+| Q4 | 2a: a folder with its own board, used by a conversation that listens on another board. | `river-board-mgmt` listens on the Indigo board and runs commands in a folder that has its own board. | The hook reports to the folder's board, as today. Commands there already stop with exit 5 (wave 1). | The hook reports to the conversation's board, and the folder's board stops seeing turns made in it. | A |
+| Q5 | 2g: when does the "no hooks" mark show? | A waiter starts at 16:00 in a conversation still in its first long turn at 16:12. | After 10 minutes with a running waiter and no hook seen. That conversation is marked by mistake until its turn ends. | Only after the waiter has reconnected once, which proves a turn ended. No wrong mark, but a broken conversation shows only after its first reply. | A |
+| Q6 | 2b: which background task counts as a waiter? | `python3 .../board.py wait --session river-board-mgmt`, or `cd ... && python3 board.py --project . wait --session alt`. | Any command with `board.py` followed by `wait`: both count. | Only `board.py wait --session N`: the second is missed, and that session is told every turn to start a waiter it already has. | A |
+
+**Your part, only with Q2 A** (about 5 minutes, any time before wave 2's PR): in a throwaway folder with two
+logging hooks, restart VS Code with the tab restored and type nothing; then resume with `claude --resume <id>`; then
+`/compact`. The steps are in `briefs/build-wave2.md`.
+
+What wave 2 leaves for later: 2e (the record keeps when a tab was closed) and 2f (move a closed tab's cards) wait for
+their incident, as ruled 12-21. Part 3 has the steps and Part 4 the full decisions (D21, D22, D10, D23, D9).
 
 # Part 0. Wave 1: ruled 12-21
 
@@ -388,8 +426,8 @@ Each wave is one pull request from us, built on Roy's latest main, with its test
 Roy asked for this split: wave 1 now, later waves only when an incident shows the need; the incident is written into
 the later wave's pull request. Wave 1 adds two steps of ours to his (D15 B, D11 B) and one skill fix (D19).
 
-Wave 1 ships as 0.36.0 and wave 2 as 0.37.0, each a pull request to roy651/cc-plugins from the fork, built on Roy's
-main at a71c2a5 (0.35.4).
+Wave 1 shipped as 0.38.0 (PR 10, merged 12-21, on Roy's 0.37.0). Wave 2 ships as 0.39.0, a pull request to
+roy651/cc-plugins from the fork, built on Roy's latest main.
 
 ## Wave 1: who holds a name, and which board a waiter waits on
 
