@@ -16,6 +16,12 @@ of work: one card per stream, the items that need you, and replies that wake the
 claude plugin install river-board --marketplace roy651/cc-plugins
 ```
 
+For IBM Bob, Codex and Claude Code, in your project's folder:
+
+```
+curl -fsSL https://raw.githubusercontent.com/roy651/cc-plugins/main/plugins/river-board/install.sh | sh
+```
+
 ## Install the marketplace
 
 ```
