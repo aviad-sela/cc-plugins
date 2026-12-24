@@ -12,7 +12,10 @@
     },
     {
       "name": "river-board",
-      "source": "./plugins/river-board",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/roy651/river-board.git"
+      },
       "description": "A live management board for work that runs in several streams: one card per stream, the items that need you, your replies and a transcript, on a private page beside the session."
     }
   ]
