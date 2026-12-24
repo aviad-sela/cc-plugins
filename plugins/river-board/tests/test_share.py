@@ -137,7 +137,7 @@ SECRETS = {
     "a Bearer token": "curl -H 'Authorization: " + BEARER + " abcdefghij0123456789xyz'",
     "a Basic auth header": "Authorization: Ba" + "sic dXNlcjpwYXNzd29yZDEyMw==",
     "credentials in an address": "git clone https://roy" + ":" + MADE_UP + "pass@github.example.com/repo.git",
-    "an invite link": "http://indigo64:8790/join/" + "Zm9vYmFyYmF6cXV4cXV1eGNvcmdl",
+    "an invite link": "http://team-hub:8790/join/" + "Zm9vYmFyYmF6cXV4cXV1eGNvcmdl",
     "a key or password": "api" + "key: " + "0123456789abcdefABCDEF0123456789abcdefABCD",
     "an npm token": "npm_" + "Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2",
     "a Google OAuth token": "ya29." + "a0AfB_byC1d2E3f4G5h6I7j8K9l0M",
@@ -170,10 +170,10 @@ FALSE_POSITIVES = [
     "9902c39", "3c8f1b2a9e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b", "e0be391", "f190f70a1b", "181d8ed", "bcb8379", "73097b5", "eaef2db", "9f6e263",
     "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "card w20-team-phase2 and note-abcdefghij0123456789",
     "id Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2Fy1234 with no assignment",
-    "Run http://indigo64:8790/api/members to check.", "eyJ alone is fine", "AKIA is a prefix",
+    "Run http://team-hub:8790/api/members to check.", "eyJ alone is fine", "AKIA is a prefix",
     # Measured on review: each of these must pass.
     "task s" + "k-20261218-gaia-l3-run", "the s" + "k-proj-indigo-collector-v2 id", "MAX_TOKEN=128000000000", "CACHE_KEY=trace-ids-per-tenant",
-    "UPSTREAM_KEY=ete-litellm.ai-models", "api_key: " + "rotated-2026-11-18-by-Aviad", PASS_WORD + ": in-the-1Password-vault-entry",
+    "UPSTREAM_KEY=my-gateway.ai-models", "api_key: " + "rotated-2026-11-18-by-Alice", PASS_WORD + ": in-the-1Password-vault-entry",
     "Basic internationalization/localization", "postgres://indigo" + ":5432@db",
 ]
 
